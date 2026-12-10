@@ -32,7 +32,7 @@ para que el plan gratuito no pause el proyecto.
 
 En Supabase, **SQL Editor → New query**, pega `supabase/migracion_tienda_v2.sql`
 y dale **Run** (se puede correr más de una vez); después haz lo mismo con
-`supabase/migracion_productos_v3.sql`. Luego publica el sitio en
+`supabase/migracion_productos_v3.sql` y luego `supabase/migracion_vendedores_v4.sql`. Luego publica el sitio en
 Render. Después, en el panel: **Configuración** (pon el WhatsApp y los medios
 de pago) y en **Productos** el botón **Mover fotos a Storage**.
 
@@ -55,7 +55,7 @@ precios de octubre, y ~390 con foto ya emparejada desde el catálogo en PDF.
    y ejecútalo. Crea las tablas, la seguridad (RLS) y el bucket de imágenes.
    Luego corre, en este orden, `supabase/migracion_pedidos.sql`,
    `supabase/migracion_seguridad_perfiles.sql`, `supabase/migracion_tienda_v2.sql` y
-   `supabase/migracion_productos_v3.sql`.
+   `supabase/migracion_productos_v3.sql` y luego `supabase/migracion_vendedores_v4.sql`.
 4. En una nueva consulta, pega y ejecuta `supabase/seed.sql`. Esto carga los
    ~900 productos reales con sus precios y fotos. El archivo pesa ~1.5 MB:
    si el editor web se siente lento, también puedes correrlo con:
@@ -160,3 +160,17 @@ Desde **Panel de administración → Productos → Importar lista de precios
   acceso por completo).
 - El carrito vive en el navegador de cada visitante (no se guarda en la
   base de datos hasta que confirma el pedido).
+
+
+## Vendedores, descuentos y totalizador (v4)
+
+- **Vendedores**: el admin los crea en Panel → Vendedores (cédula, nombre y clave). El vendedor entra en
+  «Ingresar» con su cédula, ve los precios de catálogo y registra pedidos a nombre del cliente.
+- **Cliente**: se busca por cédula/NIT, teléfono o nombre; si no existe se crea ahí mismo. Muestra sus
+  pedidos, lo comprado y «Suele comprar» para volver a ofrecérselo. Cada pedido (tienda o vendedor) alimenta la ficha.
+- **Descuentos**: % para todo el pedido y % propio por producto (excepciones), con tope configurable.
+  La escala de compra (Configuración) solo sugiere el %; el catálogo siempre muestra el precio de catálogo.
+- **Totalizador**: precio de catálogo, % y precio con descuento por producto; se imprime en hoja carta/PDF,
+  en tirilla de 80 mm, como imagen o se envía por WhatsApp al cliente. Incluye el aviso de pronto pago.
+- **Purgar catálogo** (Configuración → Zona de peligro): borra productos y fotos para recargar desde cero,
+  conservando las categorías que se marquen. Pedidos y clientes no se borran.

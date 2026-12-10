@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261127b">
+<link rel="stylesheet" href="styles.css?v=20261210a">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -96,7 +96,7 @@
   <button class="close-x" onclick="closeModal('authModal')" aria-label="Cerrar">✕</button>
   <div class="tabs"><button id="tabLogin" class="active" onclick="switchAuth('login')">Ingresar</button><button id="tabReg" onclick="switchAuth('reg')">Crear cuenta</button></div>
   <div id="authMsg"></div>
-  <div class="field"><label for="authEmail">Correo</label><input id="authEmail" type="email" autocomplete="email"></div>
+  <div class="field"><label for="authEmail">Correo (vendedores: su cédula)</label><input id="authEmail" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
   <div class="field"><label for="authPass">Contraseña</label><input id="authPass" type="password" autocomplete="current-password"></div>
   <button class="btn" style="width:100%" onclick="submitAuth()" id="authSubmit">Ingresar</button>
 </div></div>
@@ -185,6 +185,81 @@
   <div id="myOrdersList"></div>
 </div></div>
 
+<!-- Pedido del vendedor -->
+<div class="modal-bg" id="vendModal"><div class="modal wide vd">
+  <button class="close-x" onclick="closeModal('vendModal')" aria-label="Cerrar">✕</button>
+  <h2>Pedido del cliente</h2>
+  <div id="vdNotice"></div>
+  <section class="vd-sec"><h3><span>1</span> Cliente</h3><div id="vdCliente"></div></section>
+  <section class="vd-sec"><h3><span>2</span> Productos <button class="btn-outline btn-sm" onclick="seguirComprando()">+ Agregar productos</button></h3>
+    <div id="vdItems"></div>
+    <div class="vd-desc">
+      <label for="vdDesc"><b>Descuento del pedido</b><small id="vdMaxNote"></small></label>
+      <span class="vd-pct big"><input id="vdDesc" type="text" inputmode="decimal" placeholder="0" onchange="setVendDesc(this.value)"><span>%</span></span>
+    </div>
+    <div class="vd-sug" id="vdSug" style="display:none"></div>
+    <div class="vd-totals" id="vdTotals"></div>
+  </section>
+  <section class="vd-sec"><h3><span>3</span> Entrega y pago</h3>
+    <div class="vd-grid">
+      <div class="field"><label for="vdEntrega">Entrega</label><select id="vdEntrega" onchange="vendField()"></select></div>
+      <div class="field"><label for="vdMedio">Forma de pago</label><select id="vdMedio" onchange="vendField()"></select></div>
+    </div>
+    <div class="field" id="vdDirBox" style="display:none"><label for="vdDir">Dirección de entrega</label><input id="vdDir" oninput="vendField()" placeholder="Calle, número, barrio"></div>
+    <div class="field"><label for="vdNota">Nota (opcional)</label><textarea id="vdNota" rows="2" maxlength="400" oninput="vendField()"></textarea></div>
+  </section>
+  <div id="vdMsg"></div>
+  <button class="btn" style="width:100%" onclick="confirmVendOrder()" id="vdSubmit">Registrar pedido</button>
+</div></div>
+
+<!-- Totalizador -->
+<div class="modal-bg" id="totModal"><div class="modal wide">
+  <button class="close-x" onclick="closeModal('totModal')" aria-label="Cerrar">✕</button>
+  <h2 id="totTitle">Totalizador</h2>
+  <div class="row tot-acts">
+    <button class="btn" onclick="printTot('carta')">Imprimir hoja carta / PDF</button>
+    <button class="btn-outline" onclick="printTot('tirilla')">Imprimir tirilla (80 mm)</button>
+    <button class="btn-outline" onclick="shareTot()">Imagen para compartir</button>
+    <a class="btn btn-wa" id="totWa" target="_blank" rel="noopener" style="display:none">Enviar al cliente por WhatsApp</a>
+  </div>
+  <iframe id="totPreview" class="tot-prev" title="Vista previa del totalizador"></iframe>
+</div></div>
+
+<div class="modal-bg" id="ventasModal"><div class="modal">
+  <button class="close-x" onclick="closeModal('ventasModal')" aria-label="Cerrar">✕</button>
+  <h2>Pedidos registrados</h2>
+  <p class="note">Toca un pedido para ver, imprimir o reenviar su totalizador.</p>
+  <div id="ventasList"></div>
+</div></div>
+
+<!-- Admin: vendedores -->
+<div class="modal-bg" id="vendedoresModal"><div class="modal wide">
+  <button class="close-x" onclick="closeModal('vendedoresModal')" aria-label="Cerrar">✕</button>
+  <h2>Vendedores</h2>
+  <p class="note">El vendedor entra en «Ingresar» escribiendo su <b>cédula</b> y la clave. Ve los precios de catálogo y registra pedidos con descuento.</p>
+  <div id="vaMsg"></div>
+  <div class="cfg-box"><h3>Nuevo vendedor</h3>
+    <div class="vd-grid">
+      <div class="field"><label for="vaCed">Cédula</label><input id="vaCed" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="vaNom">Nombre</label><input id="vaNom" autocomplete="off"></div>
+      <div class="field"><label for="vaClave">Clave (mínimo 6)</label><input id="vaClave" type="text" autocomplete="off"></div>
+    </div>
+    <button class="btn" id="vaBtn" onclick="crearVendedorUI()">Crear vendedor</button></div>
+  <div id="vendList"></div>
+</div></div>
+
+<!-- Admin: purgar catálogo -->
+<div class="modal-bg" id="purgeModal"><div class="modal">
+  <button class="close-x" onclick="closeModal('purgeModal')" aria-label="Cerrar">✕</button>
+  <h2>Purgar catálogo</h2>
+  <p class="note">Se borran los productos y sus fotos. Los pedidos y clientes se conservan. Marca las categorías que <b>no</b> quieres borrar:</p>
+  <div id="pgCats" class="pg-cats"></div>
+  <p id="pgCount"></p>
+  <div class="field"><label for="pgConfirm">Para confirmar escribe <b>PURGAR</b></label><input id="pgConfirm" autocomplete="off" oninput="purgeCount()"></div>
+  <div id="pgMsg"></div>
+  <button class="btn-danger" style="width:100%" id="pgBtn" onclick="runPurge()" disabled>Purgar</button>
+</div></div>
+
 <div class="modal-bg" id="prodModal"><div class="modal">
   <button class="close-x" onclick="closeModal('prodModal')" aria-label="Cerrar">✕</button>
   <h2 id="pTitle">Nuevo producto</h2>
@@ -206,7 +281,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261127b"></script>
-<script src="app.js?v=20261127b"></script>
+<script src="config.js?v=20261210a"></script>
+<script src="app.js?v=20261210a"></script>
 </body>
 </html>
