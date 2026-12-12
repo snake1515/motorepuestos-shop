@@ -191,7 +191,8 @@ function cardHtml(p){
       <div class="cat-tag">${esc(p.category)}${p.marca ? ' · ' + esc(p.marca) : ''}</div>
       <div class="price-row"><span class="price">${fmt(fp)}</span>${showBase ? `<span class="price-base">${fmt(p.price)}</span>` : ''}</div>
       <div class="stock ${out?'out':''}">${out ? 'Agotado' : p.disponible + (p.disponible===1 ? ' disponible' : ' disponibles')}</div>
-      <button class="btn btn-sm" ${out || !storeOpen() ? 'disabled' : ''} onclick="openProduct(${p.id})">${out ? 'Agotado' : 'Agregar'}</button>
+      ${inCartQty(p.id) ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">✓ Ya hay ${inCartQty(p.id)} en el carro</button>`
+        : `<button class="btn btn-sm" ${out || !storeOpen() ? 'disabled' : ''} onclick="openProduct(${p.id})">${out ? 'Agotado' : 'Agregar'}</button>`}
     </div></article>`;
 }
 
@@ -1273,12 +1274,24 @@ function addToCart(id, qty){
   if(!p) return;
   const c = loadCart();
   const it = c.find(x=>x.id===id);
-  const have = it ? it.qty : 0;
-  const add = Math.min(qty, (p.disponible || 0) - have);   // no pasar de lo disponible
-  if(add < 1){ showToast('Ya tienes el máximo disponible de este producto'); return; }
-  if(it){ Object.assign(it, cartLine(p, it.qty + add)); } else c.push(cartLine(p, add));
+  // Ya se echó: no se suma a escondidas; se avisa y la cantidad se cambia en la ficha o en el carrito
+  if(it){ showToast(`Ya hay ${it.qty} ${it.qty === 1 ? 'unidad' : 'unidades'} de «${p.name}» en el carro. Cambia la cantidad desde la ficha o el carro.`); return false; }
+  const add = Math.min(qty, p.disponible || 0);   // no pasar de lo disponible
+  if(add < 1){ showToast('Este producto está agotado'); return false; }
+  c.push(cartLine(p, add));
   saveCart(c); render();
   showToast(add + ' × ' + p.name + ' agregado al carrito ✓');
+  return true;
+}
+// Deja la cantidad exacta de un producto que ya está en el carrito
+function setCartQty(id, qty){
+  const p = state.cache.get(id); const c = loadCart(); const it = c.find(x => x.id === id);
+  if(!p || !it) return;
+  const q = Math.min(Math.max(1, parseInt(qty, 10) || 1), p.disponible || it.qty);
+  if(q === it.qty){ showToast('La cantidad no cambió: siguen ' + q + ' en el carrito'); return; }
+  Object.assign(it, cartLine(p, q), it.d != null ? { d: it.d } : {});
+  saveCart(c); render();
+  showToast(p.name + ': ahora ' + q + (q === 1 ? ' unidad' : ' unidades') + ' en el carrito ✓');
 }
 function removeFromCart(id){ saveCart(loadCart().filter(x=>x.id!==id)); render(); renderCartModal(); }
 
@@ -1353,7 +1366,7 @@ async function openProduct(id){
     try{ [p] = await fetchProducts([id]); }catch(e){ p = null; }
     if(!p){ showToast('Ese producto ya no está disponible'); history.replaceState(null, '', location.pathname); return; }
   }
-  state.qtyId = id; state.qty = 1;
+  state.qtyId = id; state.qty = inCartQty(id) || 1;   // si ya está en el carro, arranca con lo que tiene
   if(location.hash !== '#p-' + id) history.replaceState(null, '', '#p-' + id);
   renderQtyModal();
   document.getElementById('qtyRelated').innerHTML = '';
@@ -1379,8 +1392,11 @@ function renderQtyModal(){
   if(!p) return;
   const disp = p.disponible || 0;
   const have = inCartQty(p.id);
-  const max = Math.max(0, disp - have);      // lo que todavía se puede agregar
+  const max = Math.max(0, disp);             // ya en el carrito: se elige la cantidad total, no se suma
   state.qty = Math.min(Math.max(1, state.qty || 1), Math.max(max, 1));
+  const inc = document.getElementById('qtyInCart');
+  inc.style.display = have ? '' : 'none';
+  if(have) inc.innerHTML = `<b>⚠ Ya hay ${have} ${have === 1 ? 'unidad' : 'unidades'} de este producto en el carro.</b> Elige la cantidad total que quieres y toca «Actualizar». <button class="linklike" onclick="removeFromCart(${p.id});closeModal('qtyModal')">Quitarlo del carro</button>`;
   const fp = priceFor(p.price);
   document.getElementById('qtyThumb').innerHTML = p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : NO_IMG;
   document.getElementById('qtyCat').textContent = p.category + (p.code ? ' · ' + p.code : '');
@@ -1390,13 +1406,14 @@ function renderQtyModal(){
   const qi = document.getElementById('qtyInfo'); qi.innerHTML = info; qi.style.display = info ? '' : 'none';
   document.getElementById('qtyName').textContent = p.name;
   document.getElementById('qtyPrice').textContent = fmt(fp);
-  document.getElementById('qtyStock').textContent = disp < 1 ? 'Agotado' : (disp + (disp === 1 ? ' disponible' : ' disponibles') + (have ? ' · ya tienes ' + have + ' en el carrito' : ''));
+  document.getElementById('qtyStock').textContent = disp < 1 ? 'Agotado' : (disp + (disp === 1 ? ' disponible' : ' disponibles'));
   document.getElementById('qtyStock').className = 'stock' + (disp < 1 ? ' out' : '');
   document.getElementById('qtyInput').value = max > 0 ? state.qty : 0;
   document.getElementById('qtySub').textContent = fmt(fp * (max > 0 ? state.qty : 0));
   const btn = document.getElementById('qtyAddBtn');
-  btn.disabled = max < 1 || !storeOpen();
-  btn.textContent = !storeOpen() ? 'Tienda cerrada' : disp < 1 ? 'Agotado' : max < 1 ? 'Ya tienes el máximo en el carrito'
+  btn.disabled = max < 1 || !storeOpen() || (have && state.qty === have);
+  btn.textContent = !storeOpen() ? 'Tienda cerrada' : disp < 1 ? 'Agotado'
+    : have ? (state.qty === have ? 'Ya tienes ' + have + ' en el carrito' : 'Actualizar a ' + state.qty + (state.qty === 1 ? ' unidad' : ' unidades'))
     : 'Agregar ' + state.qty + (state.qty === 1 ? ' unidad' : ' unidades') + ' al carrito';
   const ask = document.getElementById('qtyAsk');
   const wa = waLink(state.settings.whatsapp, `Hola ${storeName()}, ¿tienen disponible ${p.name}${p.code ? ' (código ' + p.code + ')' : ''}? ${siteUrl()}#p-${p.id}`);
@@ -1411,7 +1428,7 @@ function qtyType(v){
   renderQtyModal();
 }
 function confirmAdd(){
-  addToCart(state.qtyId, state.qty);
+  if(inCartQty(state.qtyId)) setCartQty(state.qtyId, state.qty); else addToCart(state.qtyId, state.qty);
   closeModal('qtyModal');
 }
 async function shareProduct(){
@@ -1635,7 +1652,7 @@ function vendClienteHtml(){
   const r = v.resumen;
   const fr = r && r.frecuentes && r.frecuentes.length ? `<div class="vd-freq"><div class="vd-label">Suele comprar</div>${r.frecuentes.map(p => {
       remember(p);
-      return `<button class="vd-fp" onclick="addFrecuente(${p.id})" ${p.disponible < 1 ? 'disabled' : ''} title="${esc(p.name)}"><span>${esc(p.name)}</span><small>${p.veces} ${p.veces === 1 ? 'vez' : 'veces'} · ${p.unidades} und · ${fmt(p.price)}</small><b>${p.disponible < 1 ? 'Agotado' : '+ Agregar'}</b></button>`;
+      return `<button class="vd-fp" onclick="addFrecuente(${p.id})" ${p.disponible < 1 || inCartQty(p.id) ? 'disabled' : ''} title="${esc(p.name)}"><span>${esc(p.name)}</span><small>${p.veces} ${p.veces === 1 ? 'vez' : 'veces'} · ${p.unidades} und · ${fmt(p.price)}</small><b>${p.disponible < 1 ? 'Agotado' : inCartQty(p.id) ? '✓ Ya está en el pedido' : '+ Agregar'}</b></button>`;
     }).join('')}</div>` : '';
   const stats = r && r.pedidos ? `<div class="vd-stats"><span><b>${r.pedidos}</b> ${r.pedidos == 1 ? 'pedido' : 'pedidos'}</span><span><b>${fmt(r.total)}</b> comprado</span>${r.ultima ? `<span>Última compra <b>${new Date(r.ultima).toLocaleDateString('es-CO')}</b></span>` : ''}</div>`
     : (c.nuevo ? '<div class="note" style="margin:0 0 10px">Cliente nuevo: se crea al registrar el pedido.</div>' : '');
@@ -1689,7 +1706,7 @@ function vendClienteField(){
   Object.assign(v.cliente, { nit: g('vcNit'), nombre: g('vcNombre'), whatsapp: g('vcWa'), ciudad: g('vcCiudad') });
   saveVend();
 }
-function addFrecuente(id){ addToCart(id, 1); renderVendLines(); }
+function addFrecuente(id){ if(addToCart(id, 1)){ renderVendLines(); document.getElementById('vdCliente').innerHTML = vendClienteHtml(); } }
 
 function renderVendLines(){
   const c = loadCart();
