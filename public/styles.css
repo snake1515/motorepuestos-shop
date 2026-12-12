@@ -417,3 +417,10 @@ fieldset.opts legend{font-size:14px;color:var(--muted);font-weight:500;margin-bo
 .card .thumb{position:relative;}
 .card.added{border:2px solid var(--accent);box-shadow:0 0 0 3px rgba(153,249,3,.12);}
 .added-band{position:absolute;left:0;right:0;bottom:0;background:var(--accent);color:#14181D;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:15px;letter-spacing:.05em;text-transform:uppercase;padding:6px 8px;text-align:center;}
+
+/* Firma de SoftGest en el pie */
+.by-sg{display:flex;align-items:center;justify-content:center;gap:7px;padding:12px 16px 18px;color:var(--muted);font-size:13px;text-decoration:none;border-top:1px solid var(--line);margin-top:14px;}
+.by-sg img{border-radius:5px;}
+.by-sg b{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:15px;font-weight:700;color:#6FA8EC;letter-spacing:-.3px;}
+.by-sg b i{font-style:normal;font-weight:500;color:var(--text);}
+.by-sg:hover b{text-decoration:underline;}
