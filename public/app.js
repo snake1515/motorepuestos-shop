@@ -183,15 +183,16 @@ function cardHtml(p){
   const fp = priceFor(p.price);
   const showBase = state.profile && fp !== Number(p.price);
   const out = (p.disponible || 0) < 1;
-  return `<article class="card">
-    <button class="thumb" onclick="openProduct(${p.id})" aria-label="Ver ${esc(p.name)}">${p.featured ? '<span class="feat">Destacado</span>' : ''}${p.image_url ? `<img src="${esc(p.image_url)}" loading="lazy" alt="">` : NO_IMG}</button>
+  const enCarro = inCartQty(p.id);
+  return `<article class="card${enCarro ? ' added' : ''}">
+    <button class="thumb" onclick="openProduct(${p.id})" aria-label="Ver ${esc(p.name)}">${p.featured ? '<span class="feat">Destacado</span>' : ''}${p.image_url ? `<img src="${esc(p.image_url)}" loading="lazy" alt="">` : NO_IMG}${enCarro ? `<span class="added-band">✓ En el carro · ${enCarro} und</span>` : ''}</button>
     <div class="card-body">
       ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}
       <h3 class="pname" onclick="openProduct(${p.id})">${esc(p.name)}</h3>
       <div class="cat-tag">${esc(p.category)}${p.marca ? ' · ' + esc(p.marca) : ''}</div>
       <div class="price-row"><span class="price">${fmt(fp)}</span>${showBase ? `<span class="price-base">${fmt(p.price)}</span>` : ''}</div>
       <div class="stock ${out?'out':''}">${out ? 'Agotado' : p.disponible + (p.disponible===1 ? ' disponible' : ' disponibles')}</div>
-      ${inCartQty(p.id) ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">✓ Ya hay ${inCartQty(p.id)} en el carro</button>`
+      ${enCarro ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">Cambiar cantidad</button>`
         : `<button class="btn btn-sm" ${out || !storeOpen() ? 'disabled' : ''} onclick="openProduct(${p.id})">${out ? 'Agotado' : 'Agregar'}</button>`}
     </div></article>`;
 }

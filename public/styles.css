@@ -414,3 +414,6 @@ fieldset.opts legend{font-size:14px;color:var(--muted);font-weight:500;margin-bo
 .in-cart-note{background:rgba(153,249,3,.08);border:1px solid rgba(153,249,3,.4);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0;line-height:1.45;}
 .in-cart-note b{color:var(--accent);}
 .linklike{background:none;border:0;padding:0;color:var(--err);text-decoration:underline;font:inherit;cursor:pointer;margin-left:4px;}
+.card .thumb{position:relative;}
+.card.added{border:2px solid var(--accent);box-shadow:0 0 0 3px rgba(153,249,3,.12);}
+.added-band{position:absolute;left:0;right:0;bottom:0;background:var(--accent);color:#14181D;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:15px;letter-spacing:.05em;text-transform:uppercase;padding:6px 8px;text-align:center;}
