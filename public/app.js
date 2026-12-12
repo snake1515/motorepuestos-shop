@@ -799,7 +799,7 @@ async function removeStorageFile(url){
 }
 
 async function saveProduct(){
-  const name = document.getElementById('pName').value.trim();
+  const name = document.getElementById('pName').value.trim().replace(/\s+/g, ' ').toUpperCase();   // nombres en mayúscula sostenida
   const code = document.getElementById('pCode').value.trim() || null;
   const category = document.getElementById('pCat').value;
   const price = parseFloat(document.getElementById('pPrice').value) || 0;
@@ -808,7 +808,7 @@ async function saveProduct(){
   const extra = state.needsV3 ? {} : {
     marca: document.getElementById('pMarca').value.trim() || null,
     compatibilidad: document.getElementById('pCompat').value.trim() || null,
-    descripcion: document.getElementById('pDesc').value.trim() || null,
+    descripcion: document.getElementById('pDesc').value.trim().toUpperCase() || null,
     en_tienda: document.getElementById('pTienda').checked,
   };
   const msg = document.getElementById('pMsg');
@@ -1021,12 +1021,12 @@ function bulkValidate(records){
     // Lo que no viene en el archivo se deja como está (o con el valor por defecto si es nuevo)
     const row = {
       code: ex ? ex.code : r.codigo,
-      name: r.nombre ? toTitle(r.nombre).slice(0, 200) : ex.name,
+      name: r.nombre ? String(r.nombre).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 200) : ex.name,   // mayúscula sostenida
       category: r.categoria ? toTitle(r.categoria).slice(0, 80) : (ex ? ex.category : 'Sin categoría'),
       price: precio !== null ? Math.round(precio) : Number(ex.price),
       marca: r.marca ? r.marca.slice(0, 60) : (ex ? ex.marca || null : null),
       compatibilidad: r.compatibilidad ? r.compatibilidad.slice(0, 300) : (ex ? ex.compatibilidad || null : null),
-      descripcion: r.descripcion ? r.descripcion.slice(0, 1000) : (ex ? ex.descripcion || null : null),
+      descripcion: r.descripcion ? String(r.descripcion).trim().toUpperCase().slice(0, 1000) : (ex ? ex.descripcion || null : null),
       featured: dest !== null ? dest : (ex ? !!ex.featured : false),
       en_tienda: tienda !== null ? tienda : (ex ? ex.en_tienda !== false : true),
     };
