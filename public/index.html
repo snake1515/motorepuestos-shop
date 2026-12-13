@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213h">
+<link rel="stylesheet" href="styles.css?v=20261213i">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -232,6 +232,16 @@
   <iframe id="totPreview" class="tot-prev" title="Vista previa del totalizador"></iframe>
 </div></div>
 
+<div class="modal-bg" id="cvModal"><div class="modal" style="max-width:440px">
+  <button class="close-x" onclick="closeModal('cvModal')" aria-label="Cerrar">✕</button>
+  <h2 id="cvTitle">Vendedor del pedido</h2>
+  <p class="note" id="cvActual"></p>
+  <div class="field"><label for="cvSel">Vendedor</label><select id="cvSel" onchange="cvSelChange()"></select></div>
+  <div class="field" id="cvManBox" style="display:none"><label for="cvMan">Nombre del vendedor</label><input id="cvMan" list="cvManList" maxlength="80" placeholder="Para vendedores que no usan la app" autocomplete="off"><datalist id="cvManList"></datalist></div>
+  <div id="cvMsg"></div>
+  <button class="btn" style="width:100%" id="cvBtn" onclick="guardarCambioVendedor()">Guardar vendedor</button>
+</div></div>
+
 <div class="modal-bg" id="ventasModal"><div class="modal">
   <button class="close-x" onclick="closeModal('ventasModal')" aria-label="Cerrar">✕</button>
   <h2>Pedidos de vendedores</h2>
@@ -289,7 +299,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213h"></script>
-<script src="app.js?v=20261213h"></script>
+<script src="config.js?v=20261213i"></script>
+<script src="app.js?v=20261213i"></script>
 </body>
 </html>

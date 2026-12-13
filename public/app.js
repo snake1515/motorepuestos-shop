@@ -580,7 +580,7 @@ function orderCardHtml(o){
     ${o.vendedor_nombre ? `<div class="ometa">Vendedor: <b>${esc(o.vendedor_nombre)}</b> · ${plazoTexto(o.plazo_dias)}${Number(o.descuento) ? ` · Precio de catálogo ${fmt(o.subtotal_catalogo)} · Descuento −${fmt(o.descuento)}` : ''}</div>` : ''}
     <ul class="olines">${items.map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}${Number(i.desc_pct) ? ` <em class="odsc">−${Number(i.desc_pct)}%</em>` : ''}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-      <b class="ototal">Total ${fmt(o.total)}</b>${o.vendedor_nombre ? `<button class="btn-outline btn-sm" onclick='openTotalizador(orderToTot(${o.id}))'>Totalizador</button>` : ''}
+      <b class="ototal">Total ${fmt(o.total)}</b>${o.vendedor_nombre ? `<button class="btn-outline btn-sm" onclick='openTotalizador(orderToTot(${o.id}))'>Totalizador</button>` : ''}${isAdmin() && o.status !== 'cancelado' ? `<button class="btn-outline btn-sm" onclick="openCambiarVendedor(${o.id})">${o.vendedor_nombre ? 'Cambiar vendedor' : 'Asignar vendedor'}</button>` : ''}
       <span class="row" style="flex-wrap:wrap;gap:6px">${acts}${waCli ? `<a class="btn-outline btn-sm" href="${waCli}" target="_blank" rel="noopener">WhatsApp al cliente</a>` : ''}</span>
     </div></div>`;
 }
@@ -1640,6 +1640,42 @@ const VEND_MANUAL = '__manual', VEND_MAN_KEY = 'jk2m_vend_manual';
 function vendManuales(){ const l = lsGet(VEND_MAN_KEY, []); return Array.isArray(l) ? l : []; }
 function recordarVendManual(n){ n = (n || '').trim(); if(!n) return; lsSet(VEND_MAN_KEY, [n, ...vendManuales().filter(x => x.toLowerCase() !== n.toLowerCase())].slice(0, 20)); }
 function vendManBox(){ const v = vendState(), on = isAdmin() && v.vendedor === VEND_MANUAL; document.getElementById('vdVendManBox').style.display = on ? '' : 'none'; return on; }
+// Cambiar el vendedor de un pedido ya registrado (solo administrador)
+let cvOrder = null;
+async function openCambiarVendedor(id){
+  if(!isAdmin()) return;
+  const o = (state.orders || []).find(x => x.id === id); if(!o) return;
+  cvOrder = id;
+  if(!state.vendList){
+    const { data } = await sb.from('profiles').select('id,nombre').eq('rol', 'vendedor').eq('activo', true).order('nombre');
+    state.vendList = data || [];
+  }
+  const lista = [{ id: state.profile.id, nombre: vendName() + ' (yo)' }, ...state.vendList.filter(x => x.id !== state.profile.id)];
+  const actual = lista.find(x => x.id === o.vendedor_id && (x.nombre || '').replace(' (yo)', '') === (o.vendedor_nombre || ''));
+  document.getElementById('cvTitle').textContent = 'Vendedor del pedido #' + id;
+  document.getElementById('cvActual').innerHTML = o.vendedor_nombre ? `Ahora: <b>${esc(o.vendedor_nombre)}</b>` : 'Este pedido no tiene vendedor.';
+  const sel = document.getElementById('cvSel');
+  sel.innerHTML = lista.map(x => `<option value="${x.id}" ${actual && actual.id === x.id ? 'selected' : ''}>${esc(x.nombre || 'Sin nombre')}</option>`).join('')
+    + `<option value="${VEND_MANUAL}" ${o.vendedor_nombre && !actual ? 'selected' : ''}>✏ Escribir nombre…</option>`;
+  document.getElementById('cvManList').innerHTML = vendManuales().map(n => `<option value="${esc(n)}">`).join('');
+  document.getElementById('cvMan').value = o.vendedor_nombre && !actual ? o.vendedor_nombre : '';
+  document.getElementById('cvMsg').innerHTML = '';
+  cvSelChange(); openModal('cvModal');
+}
+function cvSelChange(){ const on = document.getElementById('cvSel').value === VEND_MANUAL; document.getElementById('cvManBox').style.display = on ? '' : 'none'; if(on) document.getElementById('cvMan').focus(); }
+async function guardarCambioVendedor(){
+  const sel = document.getElementById('cvSel').value, man = document.getElementById('cvMan').value.trim(), msg = document.getElementById('cvMsg');
+  if(sel === VEND_MANUAL && man.length < 3){ msg.innerHTML = '<div class="msg err">Escribe el nombre del vendedor.</div>'; return; }
+  const btn = document.getElementById('cvBtn'); btn.disabled = true;
+  let res; try{ res = await sb.rpc('set_order_vendedor', { p_id: cvOrder, p_vendedor: sel === VEND_MANUAL ? null : sel, p_nombre: sel === VEND_MANUAL ? man : null }); }catch(e){ res = { error: e }; }
+  btn.disabled = false;
+  if(res.error){ msg.innerHTML = `<div class="msg err">${esc(friendlyError(res.error))}</div>`; return; }
+  if(sel === VEND_MANUAL) recordarVendManual(man);
+  const o = state.orders.find(x => x.id === cvOrder);
+  if(o){ o.vendedor_nombre = res.data; o.vendedor_id = sel === VEND_MANUAL ? state.profile.id : sel; }
+  closeModal('cvModal'); showToast('Pedido #' + cvOrder + ': vendedor ' + res.data);
+  if(state.view === 'admin' && state.adminTab === 'orders') renderAdminPanel();
+}
 // Condición de pago: contado o crédito
 const PLAZOS = [[0, 'Contado'], [15, 'Crédito 15 días'], [30, 'Crédito 30 días'], [45, 'Crédito 45 días']];
 function plazoTexto(d){ d = Number(d) || 0; return d ? 'Crédito ' + d + ' días' : 'Contado'; }
