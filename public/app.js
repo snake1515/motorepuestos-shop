@@ -50,10 +50,8 @@ function toTitle(s){
     return (i>0 && small.includes(lw)) ? lw : (lw.charAt(0).toUpperCase()+lw.slice(1));
   }).join(' ');
 }
-function priceFor(base){
-  if(!state.profile) return Number(base) || 0;
-  return Math.round((Number(base) || 0) * (1 - (state.profile.pct||0)/100));
-}
+// El catálogo muestra siempre el precio de catálogo (los descuentos los pone el vendedor)
+function priceFor(base){ return Number(base) || 0; }
 function isAdmin(){ return !!(state.profile && state.profile.is_admin); }
 function storeName(){ return state.settings.store_name || 'JK2M Repuestos'; }
 function storeOpen(){ return state.settings.tienda_abierta !== false; }
@@ -155,7 +153,7 @@ async function loadProfile(){
   if(!session){ state.profile = null; return; }
   const { data, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
   state.profile = error ? null : data;
-  if(state.profile && state.profile.rol === 'vendedor' && state.profile.activo === false){ await sb.auth.signOut(); state.profile = null; }
+  if(state.profile && !state.profile.is_admin && state.profile.activo === false){ await sb.auth.signOut(); state.profile = null; }
 }
 
 // ───────────────────────────── Render ──────────────────────────────────
@@ -474,34 +472,40 @@ async function saveSettings(){
 async function openUsersAdmin(){
   const { data: us, error } = await sb.from('profiles').select('*').order('email');
   if(error){ alert('No se pudo cargar la lista de clientes: '+error.message); return; }
-  let html = `<h2>Clientes</h2>
-  <p style="color:var(--muted);font-size:13px">Para crear una cuenta de cliente nueva, pídele que se registre desde "Crear cuenta" en la tienda; luego edítale aquí el tipo y el % de descuento.</p>
-  <table><tr><th>Correo</th><th>Tipo</th><th>% Desc.</th><th></th></tr>`;
-  us.filter(u=>!u.is_admin).forEach(u=>{
-    html += `<tr><td>${esc(u.email)}</td>
+  // Solo cuentas de clientes: los vendedores tienen su propia pestaña y el admin no se lista
+  const cli = us.filter(u => !u.is_admin && u.rol !== 'vendedor');
+  let html = `<h2>Cuentas de clientes</h2>
+  <p class="note">Son las personas que crearon cuenta en la tienda. Ven siempre el <b>precio de catálogo</b>.
+  El <b>% sugerido</b> no se aplica solo: le aparece al vendedor como referencia cuando registra un pedido de ese cliente
+  (para eso escribe aquí su cédula o NIT). Una cuenta desactivada no puede entrar.</p>
+  <div id="usMsg"></div>
+  ${cli.length ? `<div class="tbl-wrap"><table><tr><th>Correo</th><th>Cédula / NIT</th><th>Tipo</th><th>% sugerido</th><th>Estado</th><th></th></tr>
+  ${cli.map(u => `<tr class="${u.activo === false ? 'off' : ''}"><td>${esc(u.email)}</td>
+      <td><input id="ced_${u.id}" value="${esc(u.cedula || '')}" inputmode="numeric" style="width:120px"></td>
       <td><input id="tipo_${u.id}" value="${esc(u.tipo)}" style="width:110px"></td>
-      <td><input id="pct_${u.id}" type="number" value="${u.pct}" style="width:70px"></td>
-      <td><button class="btn-sm btn" onclick="saveUser('${u.id}')">Guardar</button> <button class="btn-sm btn-outline" onclick="deleteUser('${u.id}')">Eliminar</button></td></tr>`;
-  });
-  html += '</table>';
+      <td><input id="pct_${u.id}" type="number" min="0" max="90" value="${u.pct}" style="width:70px"></td>
+      <td>${u.activo === false ? '<span class="st st-cancelado">Desactivada</span>' : '<span class="st st-entregado">Activa</span>'}</td>
+      <td style="white-space:nowrap"><button class="btn-sm btn" onclick="saveUser('${u.id}')">Guardar</button>
+        <button class="btn-sm btn-outline" onclick="activarUser('${u.id}',${u.activo === false})">${u.activo === false ? 'Activar' : 'Desactivar'}</button></td></tr>`).join('')}
+  </table></div>` : '<div class="empty">Todavía no hay cuentas de clientes.</div>'}`;
+  const old = document.getElementById('usersModal'); if(old) old.remove();
   const wrap = document.createElement('div');
   wrap.className='modal-bg show'; wrap.id='usersModal';
-  wrap.innerHTML = `<div class="modal wide"><button class="close-x" onclick="document.getElementById('usersModal').remove()">✕</button>${html}</div>`;
+  wrap.innerHTML = `<div class="modal wide"><button class="close-x" onclick="document.getElementById('usersModal').remove()" aria-label="Cerrar">✕</button>${html}</div>`;
   document.body.appendChild(wrap);
 }
 async function saveUser(id){
-  const tipo = document.getElementById('tipo_'+id).value;
+  const tipo = document.getElementById('tipo_'+id).value.trim() || 'Detalle';
   const pct = parseFloat(document.getElementById('pct_'+id).value) || 0;
-  const { error } = await sb.from('profiles').update({ tipo, pct }).eq('id', id);
-  if(error){ alert('Error: '+error.message); return; }
-  document.getElementById('usersModal').remove();
-  openUsersAdmin();
+  const cedula = document.getElementById('ced_'+id).value.replace(/[^0-9-]/g, '') || null;
+  const box = document.getElementById('usMsg');
+  if(pct < 0 || pct > 90){ box.innerHTML = '<div class="msg err">El % sugerido debe estar entre 0 y 90.</div>'; return; }
+  const { error } = await sb.from('profiles').update({ tipo, pct, cedula }).eq('id', id);
+  box.innerHTML = error ? `<div class="msg err">${esc(friendlyError(error))}</div>` : '<div class="msg ok">Cuenta actualizada.</div>';
 }
-async function deleteUser(id){
-  if(!confirm('Esto quita el perfil de precios del cliente (no borra su cuenta de acceso; para eso usa el panel de Supabase). ¿Continuar?')) return;
-  const { error } = await sb.from('profiles').delete().eq('id', id);
-  if(error){ alert('Error: '+error.message); return; }
-  document.getElementById('usersModal').remove();
+async function activarUser(id, activo){
+  const { error } = await sb.rpc('activar_usuario', { p_id: id, p_activo: activo });
+  if(error){ document.getElementById('usMsg').innerHTML = `<div class="msg err">${esc(friendlyError(error))}. ¿Ya corriste migracion_usuarios_v5.sql?</div>`; return; }
   openUsersAdmin();
 }
 
@@ -1691,7 +1695,7 @@ async function pickCliente(i){
   const v = vendState(); const c = v.found[i]; if(!c) return;
   v.cliente = { ...c }; v.resumen = null; v.found = []; v.q = '';
   saveVend(); document.getElementById('vdCliente').innerHTML = vendClienteHtml();
-  try{ const { data } = await sb.rpc('cliente_resumen', { p_nit: c.nit }); if(v.cliente && v.cliente.nit === c.nit){ v.resumen = data; document.getElementById('vdCliente').innerHTML = vendClienteHtml(); } }catch(e){}
+  try{ const { data } = await sb.rpc('cliente_resumen', { p_nit: c.nit }); if(v.cliente && v.cliente.nit === c.nit){ v.resumen = data; document.getElementById('vdCliente').innerHTML = vendClienteHtml(); renderVendLines(); } }catch(e){}
 }
 function nuevoCliente(){
   const v = vendState(); const q = v.q.trim(); const dig = q.replace(/\D/g, '');
@@ -1733,6 +1737,8 @@ function renderVendLines(){
     if(e.next) sug += ` Le faltan <b>${fmt(e.next.desde - t.cat)}</b> para el ${e.next.pct}%.`;
     if(e.pct && g !== e.pct) sug += ` <button class="btn-sm btn" onclick="aplicarEscala(${e.pct})">Aplicar ${e.pct}%</button>`;
   }
+  const r = vendState().resumen, cp = r && Number(r.pct_sugerido);
+  if(c.length && cp) sug = `Este cliente tiene <b>${cp}%</b> como descuento habitual.${g !== cp ? ` <button class="btn-sm btn" onclick="aplicarEscala(${cp})">Aplicar ${cp}%</button>` : ''}` + (sug ? '<br>' + sug : '');
   document.getElementById('vdSug').innerHTML = sug;
   document.getElementById('vdSug').style.display = sug ? '' : 'none';
   document.getElementById('vdTotals').innerHTML = `<div><span>Subtotal a precio de catálogo</span><b>${fmt(t.cat)}</b></div>

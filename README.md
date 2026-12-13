@@ -32,7 +32,7 @@ para que el plan gratuito no pause el proyecto.
 
 En Supabase, **SQL Editor → New query**, pega `supabase/migracion_tienda_v2.sql`
 y dale **Run** (se puede correr más de una vez); después haz lo mismo con
-`supabase/migracion_productos_v3.sql` y luego `supabase/migracion_vendedores_v4.sql`. Luego publica el sitio en
+`supabase/migracion_productos_v3.sql` luego `supabase/migracion_vendedores_v4.sql` y `supabase/migracion_usuarios_v5.sql`. Luego publica el sitio en
 Render. Después, en el panel: **Configuración** (pon el WhatsApp y los medios
 de pago) y en **Productos** el botón **Mover fotos a Storage**.
 
@@ -55,7 +55,7 @@ precios de octubre, y ~390 con foto ya emparejada desde el catálogo en PDF.
    y ejecútalo. Crea las tablas, la seguridad (RLS) y el bucket de imágenes.
    Luego corre, en este orden, `supabase/migracion_pedidos.sql`,
    `supabase/migracion_seguridad_perfiles.sql`, `supabase/migracion_tienda_v2.sql` y
-   `supabase/migracion_productos_v3.sql` y luego `supabase/migracion_vendedores_v4.sql`.
+   `supabase/migracion_productos_v3.sql` luego `supabase/migracion_vendedores_v4.sql` y `supabase/migracion_usuarios_v5.sql`.
 4. En una nueva consulta, pega y ejecuta `supabase/seed.sql`. Esto carga los
    ~900 productos reales con sus precios y fotos. El archivo pesa ~1.5 MB:
    si el editor web se siente lento, también puedes correrlo con:
@@ -174,3 +174,10 @@ Desde **Panel de administración → Productos → Importar lista de precios
   en tirilla de 80 mm, como imagen o se envía por WhatsApp al cliente. Incluye el aviso de pronto pago.
 - **Purgar catálogo** (Configuración → Zona de peligro): borra productos y fotos para recargar desde cero,
   conservando las categorías que se marquen. Pedidos y clientes no se borran.
+
+## Usuarios (v5)
+
+- **Visitante**: compra sin cuenta. **Cliente registrado**: correo y contraseña; ve siempre el precio de catálogo.
+  Su % (Panel → Clientes) es solo una **sugerencia** que le aparece al vendedor (se enlaza por la cédula/NIT).
+- **Vendedor**: entra con cédula; Panel → Vendedores. **Administrador**: solo por SQL (`is_admin`).
+- Las cuentas de clientes y vendedores se **desactivan** (no pueden entrar) en lugar de borrarse.
