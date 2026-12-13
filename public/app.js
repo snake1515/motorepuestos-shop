@@ -1613,11 +1613,11 @@ const VEND_KEY = 'jk2m_vendedor';
 function isVend(){ return !!(state.profile && (state.profile.is_admin || (state.profile.rol === 'vendedor' && state.profile.activo !== false))); }
 function vendName(){ const p = state.profile || {}; return p.nombre || (p.email || '').split('@')[0]; }
 function vendState(){
-  if(!state.vend) state.vend = Object.assign({ cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, vendedor: '', q: '', found: [] },
+  if(!state.vend) state.vend = Object.assign({ cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, vendedor: '', vendMan: '', q: '', found: [] },
     lsGet(VEND_KEY, {}));
   return state.vend;
 }
-function saveVend(){ const v = vendState(); lsSet(VEND_KEY, { cliente: v.cliente, desc: v.desc, entrega: v.entrega, dir: v.dir, nota: v.nota, plazo: v.plazo, vendedor: v.vendedor }); }
+function saveVend(){ const v = vendState(); lsSet(VEND_KEY, { cliente: v.cliente, desc: v.desc, entrega: v.entrega, dir: v.dir, nota: v.nota, plazo: v.plazo, vendedor: v.vendedor, vendMan: v.vendMan }); }
 // Vendedor del pedido: el vendedor queda fijo; el administrador elige a quién se le carga
 async function renderVendedorSel(){
   const v = vendState(), sel = document.getElementById('vdVendedor');
@@ -1628,8 +1628,18 @@ async function renderVendedorSel(){
     state.vendList = data || [];
   }
   sel.innerHTML = `<option value="">${esc(vendName())} (yo)</option>` + state.vendList.filter(x => x.id !== state.profile.id)
-    .map(x => `<option value="${x.id}" ${v.vendedor === x.id ? 'selected' : ''}>${esc(x.nombre || 'Sin nombre')}</option>`).join('');
+    .map(x => `<option value="${x.id}" ${v.vendedor === x.id ? 'selected' : ''}>${esc(x.nombre || 'Sin nombre')}</option>`).join('')
+    + `<option value="${VEND_MANUAL}" ${v.vendedor === VEND_MANUAL ? 'selected' : ''}>✏ Escribir nombre…</option>`;
+  // Nombres escritos a mano antes, para no tener que escribirlos otra vez
+  document.getElementById('vdVendManList').innerHTML = vendManuales().map(n => `<option value="${esc(n)}">`).join('');
+  document.getElementById('vdVendMan').value = v.vendMan || '';
+  vendManBox();
 }
+// Vendedores que no usan la app: el administrador escribe el nombre a mano
+const VEND_MANUAL = '__manual', VEND_MAN_KEY = 'jk2m_vend_manual';
+function vendManuales(){ const l = lsGet(VEND_MAN_KEY, []); return Array.isArray(l) ? l : []; }
+function recordarVendManual(n){ n = (n || '').trim(); if(!n) return; lsSet(VEND_MAN_KEY, [n, ...vendManuales().filter(x => x.toLowerCase() !== n.toLowerCase())].slice(0, 20)); }
+function vendManBox(){ const v = vendState(), on = isAdmin() && v.vendedor === VEND_MANUAL; document.getElementById('vdVendManBox').style.display = on ? '' : 'none'; return on; }
 // Condición de pago: contado o crédito
 const PLAZOS = [[0, 'Contado'], [15, 'Crédito 15 días'], [30, 'Crédito 30 días'], [45, 'Crédito 45 días']];
 function plazoTexto(d){ d = Number(d) || 0; return d ? 'Crédito ' + d + ' días' : 'Contado'; }
@@ -1823,6 +1833,8 @@ function vendField(){
   v.nota = document.getElementById('vdNota').value;
   v.plazo = Number(document.getElementById('vdPlazo').value) || 0;
   v.vendedor = document.getElementById('vdVendedor').disabled ? '' : document.getElementById('vdVendedor').value;
+  v.vendMan = document.getElementById('vdVendMan').value;
+  if(vendManBox() && document.activeElement === document.getElementById('vdVendedor')) document.getElementById('vdVendMan').focus();
   document.getElementById('vdDirBox').style.display = v.entrega === 'recoger' ? 'none' : '';
   saveVend();
 }
@@ -1841,6 +1853,8 @@ async function confirmVendOrder(){
   const wa = String(c.whatsapp || '').replace(/\D/g, '');
   if(wa && (wa.length < 10 || wa.length > 15)) return err('El WhatsApp del cliente debe tener 10 dígitos.');
   if(v.entrega !== 'recoger' && String(v.dir || c.direccion || '').trim().length < 5) return err('Escribe la dirección del cliente o la de entrega.');
+  const manual = isAdmin() && v.vendedor === VEND_MANUAL ? String(v.vendMan || '').trim() : '';
+  if(isAdmin() && v.vendedor === VEND_MANUAL && manual.length < 3) return err('Escribe el nombre del vendedor.');
   const btn = document.getElementById('vdSubmit'); btn.disabled = true; btn.textContent = 'Registrando…';
   const notes = await refreshCart();
   if(notes.length){ btn.disabled = false; btn.textContent = 'Registrar pedido'; renderVendLines(); return err(notes.join(' ') + ' Revisa y vuelve a registrar.'); }
@@ -1851,13 +1865,14 @@ async function confirmVendOrder(){
     res = await sb.rpc('create_order_vendedor', {
       p_cliente: { nit, nombre: c.nombre.trim(), whatsapp: wa, ciudad: (c.ciudad || '').trim(), direccion: (c.direccion || '').trim() },
       p_items: cart.map(it => ({ product_id: it.id, qty: it.qty, desc: pctNum(it.d) })),
-      p_desc: pctNum(v.desc) || 0, p_entrega: v.entrega, p_direccion: (v.dir || '').trim() || (c.direccion || '').trim(), p_ciudad: c.ciudad || '', p_nota: v.nota, p_medio: null, p_plazo: Number(v.plazo) || 0, p_vendedor: isAdmin() && v.vendedor ? v.vendedor : null,
+      p_desc: pctNum(v.desc) || 0, p_entrega: v.entrega, p_direccion: (v.dir || '').trim() || (c.direccion || '').trim(), p_ciudad: c.ciudad || '', p_nota: v.nota, p_medio: null, p_plazo: Number(v.plazo) || 0, p_vendedor: isAdmin() && v.vendedor && v.vendedor !== VEND_MANUAL ? v.vendedor : null, p_vendedor_nombre: manual || null,
     });
   }catch(e){ res = { error: e }; }
   btn.disabled = false; btn.textContent = 'Registrar pedido';
   if(res.error) return err('No se pudo registrar: ' + friendlyError(res.error));
   saveCart([]);
-  Object.assign(v, { cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, vendedor: '', q: '', found: [] });
+  if(manual) recordarVendManual(manual);
+  Object.assign(v, { cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, vendedor: '', vendMan: '', q: '', found: [] });
   saveVend();
   closeModal('vendModal');
   render(); loadPage(false);

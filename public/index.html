@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213g">
+<link rel="stylesheet" href="styles.css?v=20261213h">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -211,6 +211,7 @@
       <div class="field"><label for="vdPlazo">Forma de pago</label><select id="vdPlazo" onchange="vendField()"></select></div>
       <div class="field"><label for="vdVendedor">Vendedor</label><select id="vdVendedor" onchange="vendField()"></select></div>
     </div>
+    <div class="field" id="vdVendManBox" style="display:none"><label for="vdVendMan">Nombre del vendedor</label><input id="vdVendMan" list="vdVendManList" maxlength="80" oninput="vendField()" placeholder="Para vendedores que no usan la app" autocomplete="off"><datalist id="vdVendManList"></datalist></div>
     <div class="field" id="vdDirBox" style="display:none"><label for="vdDir">Dirección de entrega (solo si es otra)</label><input id="vdDir" oninput="vendField()" placeholder="Si se deja vacía, se usa la dirección del cliente"></div>
     <div class="field"><label for="vdNota">Nota (opcional)</label><textarea id="vdNota" rows="2" maxlength="400" oninput="vendField()"></textarea></div>
   </section>
@@ -288,7 +289,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213g"></script>
-<script src="app.js?v=20261213g"></script>
+<script src="config.js?v=20261213h"></script>
+<script src="app.js?v=20261213h"></script>
 </body>
 </html>
