@@ -234,7 +234,12 @@ function renderAcct(){
   document.getElementById('passBtn').style.display = state.profile ? '' : 'none';
 }
 async function onAcctClick(){
-  if(state.profile){ await sb.auth.signOut(); state.profile=null; state.view='shop'; state.cache.clear(); render(); loadPage(false); }
+  if(state.profile){
+    await sb.auth.signOut(); state.profile=null; state.view='shop'; state.cache.clear();
+    // El pedido en curso es de quien estaba conectado: no se le pasa al siguiente usuario del equipo
+    lsSet(VEND_KEY, {}); state.vend = null; state.vendList = null; saveCart([]);
+    render(); loadPage(false);
+  }
   else openModal('authModal');
 }
 
@@ -597,7 +602,7 @@ async function changeOrderStatus(id, status){
   loadAdminProducts();
 }
 async function exportOrders(){
-  const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Condición de pago', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal']];
+  const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Forma de pago (vendedor)', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal']];
   for(let from = 0; from < 5000; from += 500){
     let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).range(from, from + 499);
     if(state.ordersFilter !== 'todos') q = q.eq('status', state.ordersFilter);
@@ -1608,14 +1613,26 @@ const VEND_KEY = 'jk2m_vendedor';
 function isVend(){ return !!(state.profile && (state.profile.is_admin || (state.profile.rol === 'vendedor' && state.profile.activo !== false))); }
 function vendName(){ const p = state.profile || {}; return p.nombre || (p.email || '').split('@')[0]; }
 function vendState(){
-  if(!state.vend) state.vend = Object.assign({ cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, q: '', found: [] },
+  if(!state.vend) state.vend = Object.assign({ cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, vendedor: '', q: '', found: [] },
     lsGet(VEND_KEY, {}));
   return state.vend;
 }
-function saveVend(){ const v = vendState(); lsSet(VEND_KEY, { cliente: v.cliente, desc: v.desc, entrega: v.entrega, dir: v.dir, medio: v.medio, nota: v.nota, plazo: v.plazo }); }
+function saveVend(){ const v = vendState(); lsSet(VEND_KEY, { cliente: v.cliente, desc: v.desc, entrega: v.entrega, dir: v.dir, nota: v.nota, plazo: v.plazo, vendedor: v.vendedor }); }
+// Vendedor del pedido: el vendedor queda fijo; el administrador elige a quién se le carga
+async function renderVendedorSel(){
+  const v = vendState(), sel = document.getElementById('vdVendedor');
+  if(!isAdmin()){ sel.innerHTML = `<option>${esc(vendName())}</option>`; sel.disabled = true; return; }
+  sel.disabled = false;
+  if(!state.vendList){
+    const { data } = await sb.from('profiles').select('id,nombre').eq('rol', 'vendedor').eq('activo', true).order('nombre');
+    state.vendList = data || [];
+  }
+  sel.innerHTML = `<option value="">${esc(vendName())} (yo)</option>` + state.vendList.filter(x => x.id !== state.profile.id)
+    .map(x => `<option value="${x.id}" ${v.vendedor === x.id ? 'selected' : ''}>${esc(x.nombre || 'Sin nombre')}</option>`).join('');
+}
 // Condición de pago: contado o crédito
-const PLAZOS = [[0, 'Contado'], [15, 'Crédito a 15 días'], [30, 'Crédito a 30 días'], [45, 'Crédito a 45 días']];
-function plazoTexto(d){ d = Number(d) || 0; return d ? 'Crédito a ' + d + ' días' : 'Contado'; }
+const PLAZOS = [[0, 'Contado'], [15, 'Crédito 15 días'], [30, 'Crédito 30 días'], [45, 'Crédito 45 días']];
+function plazoTexto(d){ d = Number(d) || 0; return d ? 'Crédito ' + d + ' días' : 'Contado'; }
 function plazoVence(o){ const d = Number(o.plazo_dias) || 0; if(!d) return ''; const f = new Date(o.created_at || Date.now()); f.setDate(f.getDate() + d); return f.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }); }
 function pctNum(v){ const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? null : Math.round(n * 100) / 100; }
 function descMax(){ return Number(state.settings.desc_max) || 30; }
@@ -1654,14 +1671,14 @@ function renderVendor(){
   const v = vendState();
   document.getElementById('vdCliente').innerHTML = vendClienteHtml();
   renderVendLines();
-  const ms = mediosPago(), s = state.settings;
+  const s = state.settings;
   document.getElementById('vdEntrega').innerHTML = [['recoger', 'Recoge en el local'], s.domicilio ? ['domicilio', 'Domicilio'] : null, s.envio_nacional ? ['envio', 'Envío nacional'] : null]
     .filter(Boolean).map(([k, l]) => `<option value="${k}" ${v.entrega === k ? 'selected' : ''}>${l}</option>`).join('');
   document.getElementById('vdDirBox').style.display = v.entrega === 'recoger' ? 'none' : '';
   document.getElementById('vdDir').value = v.dir || '';
-  document.getElementById('vdMedio').innerHTML = '<option value="">Por definir</option>' + ms.map(m => `<option ${v.medio === m.nombre ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('');
   document.getElementById('vdNota').value = v.nota || '';
   document.getElementById('vdPlazo').innerHTML = PLAZOS.map(([d, l]) => `<option value="${d}" ${Number(v.plazo) === d ? 'selected' : ''}>${l}</option>`).join('');
+  renderVendedorSel();
   document.getElementById('vdDesc').value = v.desc === '' || v.desc == null ? '' : v.desc;
   document.getElementById('vdMsg').innerHTML = '';
 }
@@ -1691,6 +1708,7 @@ function vendClienteHtml(){
       ${f('vcNombre', 'Nombre o razón social *', c.nombre)}
       ${f('vcWa', 'WhatsApp', c.whatsapp, 'type="tel" inputmode="tel"')}
       ${f('vcCiudad', 'Ciudad', c.ciudad)}
+      ${f('vcDir', 'Dirección', c.direccion, 'placeholder="Calle, número, barrio" autocomplete="street-address"')}
     </div>${fr}</div>`;
 }
 let cliSeq = 0, cliTimer = null;
@@ -1720,7 +1738,7 @@ async function pickCliente(i){
 }
 function nuevoCliente(){
   const v = vendState(); const q = v.q.trim(); const dig = q.replace(/\D/g, '');
-  v.cliente = { nuevo: true, nit: dig.length >= 5 && dig.length <= 15 && !/[a-z]/i.test(q) ? dig : '', nombre: /[a-z]/i.test(q) ? q : '', whatsapp: '', ciudad: '' };
+  v.cliente = { nuevo: true, nit: dig.length >= 5 && dig.length <= 15 && !/[a-z]/i.test(q) ? dig : '', nombre: /[a-z]/i.test(q) ? q : '', whatsapp: '', ciudad: '', direccion: '' };
   v.resumen = null; v.found = []; v.q = '';
   saveVend(); document.getElementById('vdCliente').innerHTML = vendClienteHtml();
   const el = document.getElementById(v.cliente.nit ? 'vcNombre' : 'vcNit'); if(el) el.focus();
@@ -1729,7 +1747,7 @@ function cambiarCliente(){ const v = vendState(); v.cliente = null; v.resumen = 
 function vendClienteField(){
   const v = vendState(); if(!v.cliente) return;
   const g = id => document.getElementById(id).value;
-  Object.assign(v.cliente, { nit: g('vcNit'), nombre: g('vcNombre'), whatsapp: g('vcWa'), ciudad: g('vcCiudad') });
+  Object.assign(v.cliente, { nit: g('vcNit'), nombre: g('vcNombre'), whatsapp: g('vcWa'), ciudad: g('vcCiudad'), direccion: g('vcDir') });
   saveVend();
 }
 function addFrecuente(id){ if(addToCart(id, 1)){ renderVendLines(); document.getElementById('vdCliente').innerHTML = vendClienteHtml(); } }
@@ -1785,9 +1803,9 @@ function vendField(){
   const v = vendState();
   v.entrega = document.getElementById('vdEntrega').value;
   v.dir = document.getElementById('vdDir').value;
-  v.medio = document.getElementById('vdMedio').value;
   v.nota = document.getElementById('vdNota').value;
   v.plazo = Number(document.getElementById('vdPlazo').value) || 0;
+  v.vendedor = document.getElementById('vdVendedor').disabled ? '' : document.getElementById('vdVendedor').value;
   document.getElementById('vdDirBox').style.display = v.entrega === 'recoger' ? 'none' : '';
   saveVend();
 }
@@ -1805,7 +1823,7 @@ async function confirmVendOrder(){
   if(String(c.nombre || '').trim().length < 3) return err('Escribe el nombre del cliente.');
   const wa = String(c.whatsapp || '').replace(/\D/g, '');
   if(wa && (wa.length < 10 || wa.length > 15)) return err('El WhatsApp del cliente debe tener 10 dígitos.');
-  if(v.entrega !== 'recoger' && String(v.dir || '').trim().length < 5) return err('Escribe la dirección de entrega.');
+  if(v.entrega !== 'recoger' && String(v.dir || c.direccion || '').trim().length < 5) return err('Escribe la dirección del cliente o la de entrega.');
   const btn = document.getElementById('vdSubmit'); btn.disabled = true; btn.textContent = 'Registrando…';
   const notes = await refreshCart();
   if(notes.length){ btn.disabled = false; btn.textContent = 'Registrar pedido'; renderVendLines(); return err(notes.join(' ') + ' Revisa y vuelve a registrar.'); }
@@ -1814,15 +1832,15 @@ async function confirmVendOrder(){
   let res;
   try{
     res = await sb.rpc('create_order_vendedor', {
-      p_cliente: { nit, nombre: c.nombre.trim(), whatsapp: wa, ciudad: (c.ciudad || '').trim(), direccion: v.entrega !== 'recoger' ? v.dir : '' },
+      p_cliente: { nit, nombre: c.nombre.trim(), whatsapp: wa, ciudad: (c.ciudad || '').trim(), direccion: (c.direccion || '').trim() },
       p_items: cart.map(it => ({ product_id: it.id, qty: it.qty, desc: pctNum(it.d) })),
-      p_desc: pctNum(v.desc) || 0, p_entrega: v.entrega, p_direccion: v.dir, p_ciudad: c.ciudad || '', p_nota: v.nota, p_medio: v.medio, p_plazo: Number(v.plazo) || 0,
+      p_desc: pctNum(v.desc) || 0, p_entrega: v.entrega, p_direccion: (v.dir || '').trim() || (c.direccion || '').trim(), p_ciudad: c.ciudad || '', p_nota: v.nota, p_medio: null, p_plazo: Number(v.plazo) || 0, p_vendedor: isAdmin() && v.vendedor ? v.vendedor : null,
     });
   }catch(e){ res = { error: e }; }
   btn.disabled = false; btn.textContent = 'Registrar pedido';
   if(res.error) return err('No se pudo registrar: ' + friendlyError(res.error));
   saveCart([]);
-  Object.assign(v, { cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, q: '', found: [] });
+  Object.assign(v, { cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, vendedor: '', q: '', found: [] });
   saveVend();
   closeModal('vendModal');
   render(); loadPage(false);
@@ -1848,7 +1866,7 @@ function totDoc(o, fmtType){
   const cat = o.subtotal_catalogo != null ? Number(o.subtotal_catalogo) : rows.reduce((s, r) => s + r.pc * r.qty, 0);
   const dsc = o.descuento != null ? Number(o.descuento) : cat - Number(o.total);
   const fecha = new Date(o.created_at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
-  const cli = [o.name, o.nit_cc ? 'CC/NIT ' + o.nit_cc : '', o.whatsapp ? 'Tel. ' + o.whatsapp : '', o.ciudad || ''].filter(Boolean);
+  const cli = [o.name, o.nit_cc ? 'CC/NIT ' + o.nit_cc : '', o.whatsapp ? 'Tel. ' + o.whatsapp : '', [o.direccion, o.ciudad].filter(Boolean).join(', ')].filter(Boolean);
   const pie = due ? `<p class="pp"><b>${due.pct}% adicional</b> si paga antes del ${due.fecha} (${due.dias} días de la factura).</p>` : '';
   if(fmtType === 'tirilla'){
     return `<div class="tk"><img src="logo-jk2m.png" alt=""><h1>${esc(storeName())}</h1>
@@ -1865,7 +1883,7 @@ function totDoc(o, fmtType){
   return `<div class="dc"><div class="hd"><img src="logo-jk2m.png" alt=""><div><h1>Pedido #${o.id}</h1><p>${esc(fecha)}</p></div></div>
     <div class="cl"><div><small>Cliente</small><b>${esc(o.name || '')}</b><span>${cli.slice(1).map(esc).join(' · ')}</span></div>
       <div><small>Vendedor</small><b>${esc(o.vendedor || '—')}</b></div>
-      <div><small>Condición de pago</small><b>${esc(plazoTexto(o.plazo_dias))}</b>${plazoVence(o) ? `<span>Vence el ${esc(plazoVence(o))}</span>` : ''}</div>
+      <div><small>Forma de pago</small><b>${esc(plazoTexto(o.plazo_dias))}</b>${plazoVence(o) ? `<span>Vence el ${esc(plazoVence(o))}</span>` : ''}</div>
       <div><small>Entrega</small><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? `<span>Pago: ${esc(o.medio_pago)}</span>` : ''}</div></div>
     <table><thead><tr><th>Código</th><th>Producto</th><th class="n">Cant.</th><th class="n">Precio catálogo</th><th class="n">Desc.</th><th class="n">Precio con desc.</th><th class="n">Subtotal</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="cd">${esc(r.code)}</td><td>${esc(r.name)}</td><td class="n">${r.qty}</td><td class="n">${fmt(r.pc)}</td><td class="n">${r.d ? r.d + '%' : '—'}</td><td class="n">${fmt(r.net)}</td><td class="n b">${fmt(r.sub)}</td></tr>`).join('')}</tbody></table>
@@ -1907,7 +1925,7 @@ function totWaText(o){
   const cat = o.subtotal_catalogo != null ? Number(o.subtotal_catalogo) : rows.reduce((s, r) => s + r.pc * r.qty, 0);
   l.push('', `Precio de catálogo: ${fmt(cat)}`, `Descuento: ${fmt(cat - Number(o.total))}`, `*Total a pagar: ${fmt(o.total)}*`);
   if(due) l.push('', `${due.pct}% adicional si paga antes del ${due.fecha}.`);
-  l.push('', `Condición de pago: ${plazoTexto(o.plazo_dias)}${plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''}`);
+  l.push('', `Forma de pago: ${plazoTexto(o.plazo_dias)}${plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''}`);
   if(o.vendedor) l.push(`Vendedor: ${o.vendedor}`);
   return l.join('\n');
 }
@@ -1942,7 +1960,7 @@ function totCanvas(o){
   let y = 140;
   x.fillStyle = '#14181D'; x.font = '700 20px Arial'; x.fillText(fitText(x, o.name || '', W - 2 * pad), pad, y);
   x.font = '15px Arial'; x.fillStyle = '#555'; y += 24;
-  x.fillText(fitText(x, [o.nit_cc ? 'CC/NIT ' + o.nit_cc : '', o.whatsapp ? 'Tel. ' + o.whatsapp : '', o.ciudad || '', entregaTexto(o)].filter(Boolean).join(' · '), W - 2 * pad), pad, y);
+  x.fillText(fitText(x, [o.nit_cc ? 'CC/NIT ' + o.nit_cc : '', o.whatsapp ? 'Tel. ' + o.whatsapp : '', [o.direccion, o.ciudad].filter(Boolean).join(', '), entregaTexto(o)].filter(Boolean).join(' · '), W - 2 * pad), pad, y);
   y += 24; x.font = '700 15px Arial'; x.fillStyle = '#14181D';
   x.fillText(fitText(x, (o.vendedor ? 'Vendedor: ' + o.vendedor + '   ·   ' : '') + plazoTexto(o.plazo_dias) + (plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''), W - 2 * pad), pad, y);
   y += 30;

@@ -32,7 +32,7 @@ para que el plan gratuito no pause el proyecto.
 
 En Supabase, **SQL Editor → New query**, pega `supabase/migracion_tienda_v2.sql`
 y dale **Run** (se puede correr más de una vez); después haz lo mismo con
-`supabase/migracion_productos_v3.sql` luego `supabase/migracion_vendedores_v4.sql` `supabase/migracion_usuarios_v5.sql` `supabase/migracion_precios_v6.sql` y `supabase/migracion_credito_v7.sql`. Luego publica el sitio en
+`supabase/migracion_productos_v3.sql` luego `supabase/migracion_vendedores_v4.sql` `supabase/migracion_usuarios_v5.sql` `supabase/migracion_precios_v6.sql` `supabase/migracion_credito_v7.sql` y `supabase/migracion_vendedor_v8.sql`. Luego publica el sitio en
 Render. Después, en el panel: **Configuración** (pon el WhatsApp y los medios
 de pago) y en **Productos** el botón **Mover fotos a Storage**.
 
@@ -55,7 +55,7 @@ precios de octubre, y ~390 con foto ya emparejada desde el catálogo en PDF.
    y ejecútalo. Crea las tablas, la seguridad (RLS) y el bucket de imágenes.
    Luego corre, en este orden, `supabase/migracion_pedidos.sql`,
    `supabase/migracion_seguridad_perfiles.sql`, `supabase/migracion_tienda_v2.sql` y
-   `supabase/migracion_productos_v3.sql` luego `supabase/migracion_vendedores_v4.sql` `supabase/migracion_usuarios_v5.sql` `supabase/migracion_precios_v6.sql` y `supabase/migracion_credito_v7.sql`.
+   `supabase/migracion_productos_v3.sql` luego `supabase/migracion_vendedores_v4.sql` `supabase/migracion_usuarios_v5.sql` `supabase/migracion_precios_v6.sql` `supabase/migracion_credito_v7.sql` y `supabase/migracion_vendedor_v8.sql`.
 4. En una nueva consulta, pega y ejecuta `supabase/seed.sql`. Esto carga los
    ~900 productos reales con sus precios y fotos. El archivo pesa ~1.5 MB:
    si el editor web se siente lento, también puedes correrlo con:
@@ -196,3 +196,9 @@ Desde **Panel de administración → Productos → Importar lista de precios
 - El **vendedor solo ve el catálogo y hace pedidos**; el historial de pedidos de vendedores es del administrador.
 - En Panel → Vendedores se puede crear un usuario con **acceso total de administrador** que entra con su cédula.
 - `supabase/reiniciar_pedidos.sql` borra todos los pedidos y deja el contador en 1 (para arrancar en limpio).
+
+## Vendedor del pedido y forma de pago (v8)
+
+- En el pedido, **Vendedor**: el vendedor queda fijo; el administrador elige a qué vendedor se le carga.
+- **Forma de pago** única: Contado, Crédito 15, 30 o 45 días.
+- **Dirección** del cliente en el formulario: se guarda en su ficha, sale en el totalizador y se usa para el domicilio.
