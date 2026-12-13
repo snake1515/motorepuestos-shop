@@ -1317,6 +1317,13 @@ function setCartQty(id, qty){
   showToast(p.name + ': ahora ' + q + (q === 1 ? ' unidad' : ' unidades') + ' en el carrito ✓');
 }
 function removeFromCart(id){ saveCart(loadCart().filter(x=>x.id!==id)); render(); renderCartModal(); }
+// Quitar un producto pide confirmación (evita borrar por error)
+let delTimer = null;
+function reRenderLines(){ if(document.getElementById('vendModal').classList.contains('show')) renderVendLines(); else renderCartModal(); }
+function askQuitar(id){ state.delAsk = id; reRenderLines(); clearTimeout(delTimer); delTimer = setTimeout(() => { if(state.delAsk === id){ state.delAsk = null; reRenderLines(); } }, 8000); }
+function noQuitar(){ state.delAsk = null; clearTimeout(delTimer); reRenderLines(); }
+function siQuitar(id){ state.delAsk = null; clearTimeout(delTimer); removeFromCart(id); reRenderLines(); }
+function delAskHtml(it){ return state.delAsk === it.id ? `<div class="del-ask" role="alert"><span>¿Quitar <b>${esc(it.name)}</b> del pedido?</span><span class="row" style="gap:6px"><button class="btn-danger btn-sm" onclick="siQuitar(${it.id})">Sí, quitar</button><button class="btn-outline btn-sm" onclick="noQuitar()">No</button></span></div>` : ''; }
 
 // Precio y disponibilidad actuales antes de mostrar el total o enviar el pedido
 async function refreshCart(){
@@ -1375,8 +1382,8 @@ function renderCartModal(){
           <span>${it.qty}</span>
           <button onclick="cartStep(${it.id},1)" ${it.disp != null && it.qty>=it.disp?'disabled':''} aria-label="Más">+</button>
         </div>
-        <button class="btn-outline btn-sm" onclick="removeFromCart(${it.id})">Quitar</button>
-      </div></div>`;
+        <button class="btn-outline btn-sm" onclick="askQuitar(${it.id})">Quitar</button>
+      </div>${delAskHtml(it)}</div>`;
   }).join('') : '<div class="empty">Carrito vacío.</div>';
   document.getElementById('cartTotal').textContent = fmt(c.reduce((s,it)=> s + priceFor(it.price)*it.qty, 0));
 }
@@ -1822,7 +1829,7 @@ function renderVendLines(){
     const d = lineDesc(it), own = pctNum(it.d) != null, np = netPrice(it.price, d);
     return `<div class="vd-line">
       <div class="vd-l1"><div class="vd-name"><b>${esc(it.name)}</b><small>${it.code ? esc(it.code) + ' · ' : ''}catálogo ${fmt(it.price)}</small></div>
-        <button class="vd-x" onclick="removeFromCart(${it.id});renderVendLines()" aria-label="Quitar ${esc(it.name)}">✕</button></div>
+        <button class="vd-x" onclick="askQuitar(${it.id})" aria-label="Quitar ${esc(it.name)} del pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>Quitar</button></div>${delAskHtml(it)}
       <div class="vd-l2">
         <div class="stepper sm"><button onclick="cartStep(${it.id},-1);renderVendLines()" ${it.qty <= 1 ? 'disabled' : ''} aria-label="Menos">−</button><span>${it.qty}</span><button onclick="cartStep(${it.id},1);renderVendLines()" ${it.disp != null && it.qty >= it.disp ? 'disabled' : ''} aria-label="Más">+</button></div>
         <label class="vd-pct ${own ? 'own' : ''}" title="% de descuento de este producto (vacío = el del pedido)"><input type="text" inputmode="decimal" value="${own ? esc(it.d) : ''}" placeholder="${d}" onchange="setLineDesc(${it.id},this.value)" aria-label="% de descuento de ${esc(it.name)}"><span>%</span></label>
