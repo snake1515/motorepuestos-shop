@@ -203,5 +203,6 @@ Desde **Panel de administración → Productos → Importar lista de precios
 - **Escribir nombre…** (solo el administrador, v8b): para vendedores que no usan la app, se escribe su nombre a mano; la app recuerda los nombres ya usados. El vendedor no ve esta opción y la base de datos lo rechaza si lo intenta.
 - **Cambiar vendedor** (solo el administrador, v8c): en Panel → Pedidos, cada pedido tiene el botón para cambiar o asignar el vendedor después de registrado; el totalizador sale con el nombre nuevo.
 - **Mi cuenta** (v8d): el administrador cambia su clave (dos veces, con ojito) y su correo de entrada al instante, confirmando con la clave actual. Los demás usuarios ven "Contraseña" con el cambio de clave.
+- **Mostrador** (v8e): en Panel → Vendedores, tipo "Mostrador (solo consulta)". Entra con un usuario (ej. tiger) y clave; ve el catálogo con precio de catálogo + 30 % (redondeado a la centena, calculado en la base de datos) y no puede hacer pedidos.
 - **Forma de pago** única: Contado, Crédito 15, 30 o 45 días.
 - **Dirección** del cliente en el formulario: se guarda en su ficha, sale en el totalizador y se usa para el domicilio.

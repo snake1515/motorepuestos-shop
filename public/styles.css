@@ -440,3 +440,5 @@ tr.off td{opacity:.55;}
 .pass-wrap .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--muted);padding:8px;cursor:pointer;line-height:0;}
 .pass-wrap .eye:hover{color:#fff;}
 .pass-wrap .eye svg{width:20px;height:20px;}
+.mos-tag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em;color:#ffb020;background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.35);vertical-align:middle;}
+.badge.mos{color:#ffb020;background:rgba(255,176,32,.12);}

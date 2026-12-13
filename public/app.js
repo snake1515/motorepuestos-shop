@@ -60,6 +60,8 @@ function openLogin(texto){
   document.getElementById('authMsg').innerHTML = `<div class="msg warn">${esc(texto || 'Ingresa o crea tu cuenta para ver los precios y hacer pedidos.')}</div>`;
 }
 function isAdmin(){ return !!(state.profile && state.profile.is_admin); }
+// Mostrador: solo consulta, ve el precio de catálogo + 30 % (lo calcula la base de datos)
+function isMostrador(){ return !!(state.profile && state.profile.rol === 'mostrador' && !state.profile.is_admin); }
 function storeName(){ return state.settings.store_name || 'JK2M Repuestos'; }
 function storeOpen(){ return state.settings.tienda_abierta !== false; }
 function remember(p){ if(p && p.id) state.cache.set(p.id, p); return p; }
@@ -195,10 +197,11 @@ function cardHtml(p){
       ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}
       <h3 class="pname" onclick="openProduct(${p.id})">${esc(p.name)}</h3>
       <div class="cat-tag">${esc(p.category)}${p.marca ? ' · ' + esc(p.marca) : ''}</div>
-      ${canSeePrices() ? `<div class="price-row"><span class="price">${fmt(fp)}</span>${showBase ? `<span class="price-base">${fmt(p.price)}</span>` : ''}</div>`
+      ${canSeePrices() ? `<div class="price-row"><span class="price">${fmt(fp)}</span>${showBase && !isMostrador() ? `<span class="price-base">${fmt(p.price)}</span>` : ''}${isMostrador() ? '<span class="mos-tag">Mostrador</span>' : ''}</div>`
         : `<button class="price-lock" onclick="openLogin()">${LOCK_TXT}</button>`}
       ${canSeePrices() ? `<div class="stock ${out?'out':''}">${out ? 'Agotado' : p.disponible + (p.disponible===1 ? ' disponible' : ' disponibles')}</div>` : ''}
-      ${enCarro ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">Cambiar cantidad</button>`
+      ${isMostrador() ? `<button class="btn-outline btn-sm" onclick="openProduct(${p.id})">Ver detalle</button>`
+        : enCarro ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">Cambiar cantidad</button>`
         : !canSeePrices() ? `<button class="btn-outline btn-sm" onclick="openLogin()">Ingresar o crear cuenta</button>`
         : `<button class="btn btn-sm" ${out || !storeOpen() ? 'disabled' : ''} onclick="openProduct(${p.id})">${out ? 'Agotado' : 'Agregar'}</button>`}
     </div></article>`;
@@ -230,9 +233,10 @@ function renderMore(){
 
 function renderAcct(){
   const btn = document.getElementById('acctBtn');
-  btn.innerHTML = `<span class="acct-label">${state.profile ? esc(isVend() && !isAdmin() ? vendName() : state.profile.email.split('@')[0]) + ' · salir' : 'Ingresar'}</span>`;
+  btn.innerHTML = `<span class="acct-label">${state.profile ? esc((isVend() && !isAdmin()) || isMostrador() ? vendName() : state.profile.email.split('@')[0]) + ' · salir' : 'Ingresar'}</span>`;
   document.getElementById('passBtn').style.display = state.profile ? '' : 'none';
   document.getElementById('passBtn').textContent = isAdmin() ? 'Mi cuenta' : 'Contraseña';
+  document.querySelectorAll('.cart-btn').forEach(b => b.style.display = isMostrador() ? 'none' : '');
 }
 async function onAcctClick(){
   if(state.profile){
@@ -299,7 +303,8 @@ function switchAuth(mode){
 async function submitAuth(){
   let email = document.getElementById('authEmail').value.trim().toLowerCase();
   // Vendedores: entran con la cédula (sin correo)
-  const ced = /^[\d.\s-]+$/.test(email) ? email.replace(/\D/g, '') : '';
+  // Mostrador: entra con un usuario sin @ (ej. tiger)
+  const ced = /^[\d.\s-]+$/.test(email) ? email.replace(/\D/g, '') : !email.includes('@') ? email.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '') : '';
   const pass = document.getElementById('authPass').value;
   const mode = document.getElementById('authSubmit').dataset.mode || 'login';
   const msg = document.getElementById('authMsg');
@@ -573,7 +578,7 @@ async function loadOrdersCounts(){
 }
 async function loadOrders(append){
   const from = append ? state.orders.length : 0;
-  let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).range(from, from + 29);
+  let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 29);
   if(state.ordersFilter !== 'todos') q = q.eq('status', state.ordersFilter);
   const [{ data, error }] = await Promise.all([q, loadOrdersCounts()]);
   if(error){ state.ordersError = friendlyError(error); }
@@ -640,7 +645,7 @@ async function changeOrderStatus(id, status){
 async function exportOrders(){
   const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Forma de pago (vendedor)', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal']];
   for(let from = 0; from < 5000; from += 500){
-    let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).range(from, from + 499);
+    let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 499);
     if(state.ordersFilter !== 'todos') q = q.eq('status', state.ordersFilter);
     const { data, error } = await q;
     if(error){ alert(friendlyError(error)); return; }
@@ -1328,6 +1333,7 @@ function cartLine(p, qty){
 function addToCart(id, qty){
   if(!storeOpen()){ showToast('La tienda está cerrada en este momento'); return; }
   if(!canSeePrices()){ openLogin(); return false; }
+  if(isMostrador()){ showToast('Usuario de mostrador: solo consulta'); return false; }
   qty = Math.max(1, parseInt(qty, 10) || 1);
   const p = state.cache.get(id);
   if(!p) return;
@@ -1385,6 +1391,7 @@ async function refreshCart(){
 }
 
 function openCart(){
+  if(isMostrador()) return showToast('Usuario de mostrador: solo consulta');
   if(isVend()) return openVendor();
   if(!canSeePrices()) return openLogin('Ingresa o crea tu cuenta para ver los precios y hacer tu pedido.');
   renderCartModal();
@@ -1478,7 +1485,12 @@ function renderQtyModal(){
   document.getElementById('qtyStock').className = 'stock' + (disp < 1 ? ' out' : '');
   document.getElementById('qtyInput').value = max > 0 ? state.qty : 0;
   document.getElementById('qtySub').textContent = ver ? fmt(fp * (max > 0 ? state.qty : 0)) : '—';
+  const mos = isMostrador();
+  document.querySelector('#qtyModal .qty-row').style.display = mos ? 'none' : '';
+  document.querySelector('#qtyModal .qty-sub').style.display = mos ? 'none' : '';
+  document.getElementById('qtyPrice').innerHTML = ver ? fmt(fp) + (mos ? ' <span class="mos-tag">Precio mostrador</span>' : '') : esc(LOCK_TXT);
   const btn = document.getElementById('qtyAddBtn');
+  btn.style.display = mos ? 'none' : '';
   btn.disabled = ver && (max < 1 || !storeOpen() || (have && state.qty === have));
   btn.textContent = !ver ? 'Ingresar o crear cuenta para ver el precio' : !storeOpen() ? 'Tienda cerrada' : disp < 1 ? 'Agotado'
     : have ? (state.qty === have ? 'Ya tienes ' + have + ' en el carrito' : 'Actualizar a ' + state.qty + (state.qty === 1 ? ' unidad' : ' unidades'))
@@ -2129,37 +2141,46 @@ async function openVendedoresAdmin(){
   const box = document.getElementById('vendList');
   document.getElementById('vaMsg').innerHTML = '';
   ['vaCed', 'vaNom', 'vaClave'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('vaTipo').value = 'vendedor'; vaTipoChange();
   box.innerHTML = '<div class="empty">Cargando…</div>';
   openModal('vendedoresModal');
   await loadVendedores();
 }
 async function loadVendedores(){
   const box = document.getElementById('vendList');
-  const { data, error } = await sb.from('profiles').select('id,nombre,cedula,activo,is_admin,created_at').eq('rol', 'vendedor').order('nombre');
+  const { data, error } = await sb.from('profiles').select('id,nombre,cedula,activo,is_admin,rol,created_at').in('rol', ['vendedor', 'mostrador']).order('nombre');
   if(error){ box.innerHTML = `<div class="msg err">${esc(friendlyError(error))}. ¿Ya corriste migracion_vendedores_v4.sql?</div>`; return; }
   box.innerHTML = data.length ? `<div class="va-list">${data.map(u => `<div class="va-row ${u.activo ? '' : 'off'}">
-      <div><b>${esc(u.nombre || 'Sin nombre')}${u.is_admin ? ' <span class="badge">Administrador</span>' : ''}</b><span>Cédula ${esc(u.cedula || '')}${u.activo ? '' : ' · <em>Desactivado</em>'}</span></div>
+      <div><b>${esc(u.nombre || 'Sin nombre')}${u.is_admin ? ' <span class="badge">Administrador</span>' : u.rol === 'mostrador' ? ' <span class="badge mos">Mostrador · solo consulta</span>' : ''}</b><span>${u.rol === 'mostrador' ? 'Usuario' : 'Cédula'} ${esc(u.cedula || '')}${u.activo ? '' : ' · <em>Desactivado</em>'}</span></div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn-outline btn-sm" onclick="claveVendedorUI('${u.id}','${esc(u.nombre || '')}')">Cambiar clave</button>
       ${u.is_admin ? '' : `<button class="btn-outline btn-sm" onclick="activarVendedorUI('${u.id}',${!u.activo})">${u.activo ? 'Desactivar' : 'Activar'}</button>`}</div></div>`).join('')}</div>`
     : '<div class="empty">Todavía no hay vendedores.</div>';
 }
 async function crearVendedorUI(){
-  const ced = document.getElementById('vaCed').value.replace(/\D/g, '');
+  const tipo = document.getElementById('vaTipo').value, mos = tipo === 'mostrador';
+  const raw = document.getElementById('vaCed').value.trim();
+  const ced = mos ? raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '') : raw.replace(/\D/g, '');
   const nom = document.getElementById('vaNom').value.trim();
   const cl = document.getElementById('vaClave').value;
   const msg = document.getElementById('vaMsg');
-  if(ced.length < 5 || ced.length > 15){ msg.innerHTML = '<div class="msg err">La cédula debe tener entre 5 y 15 dígitos.</div>'; return; }
-  if(nom.length < 3){ msg.innerHTML = '<div class="msg err">Escribe el nombre del vendedor.</div>'; return; }
+  if(mos && (ced.length < 3 || ced.length > 20)){ msg.innerHTML = '<div class="msg err">El usuario debe tener entre 3 y 20 letras o números (ej. tiger).</div>'; return; }
+  if(!mos && (ced.length < 5 || ced.length > 15)){ msg.innerHTML = '<div class="msg err">La cédula debe tener entre 5 y 15 dígitos.</div>'; return; }
+  if(nom.length < 3){ msg.innerHTML = '<div class="msg err">Escribe el nombre.</div>'; return; }
   if(cl.length < 6){ msg.innerHTML = '<div class="msg err">La clave debe tener mínimo 6 caracteres.</div>'; return; }
   const btn = document.getElementById('vaBtn'); btn.disabled = true;
-  const adm = document.getElementById('vaAdmin').checked;
-  let res; try{ res = await sb.rpc('crear_vendedor', { p_cedula: ced, p_nombre: nom, p_clave: cl, p_admin: adm }); }catch(e){ res = { error: e }; }
+  const adm = tipo === 'admin';
+  let res; try{ res = await sb.rpc('crear_vendedor', { p_cedula: ced, p_nombre: nom, p_clave: cl, p_admin: adm, p_tipo: tipo }); }catch(e){ res = { error: e }; }
   btn.disabled = false;
   if(res.error){ msg.innerHTML = `<div class="msg err">${esc(friendlyError(res.error))}</div>`; return; }
-  msg.innerHTML = `<div class="msg ok">Listo. ${esc(nom)} entra con la cédula <b>${esc(ced)}</b> y la clave que escribiste${adm ? ', con <b>acceso total de administrador</b>' : ''}.</div>`;
-  document.getElementById('vaAdmin').checked = false;
+  msg.innerHTML = `<div class="msg ok">Listo. ${esc(nom)} entra con ${mos ? 'el usuario' : 'la cédula'} <b>${esc(ced)}</b> y la clave que escribiste${adm ? ', con <b>acceso total de administrador</b>' : mos ? '. Solo consulta, con precios de catálogo + 30 %' : ''}.</div>`;
+  document.getElementById('vaTipo').value = 'vendedor'; vaTipoChange();
   ['vaCed', 'vaNom', 'vaClave'].forEach(id => { document.getElementById(id).value = ''; });
   loadVendedores();
+}
+function vaTipoChange(){
+  const mos = document.getElementById('vaTipo').value === 'mostrador';
+  document.getElementById('vaCedLbl').textContent = mos ? 'Usuario (ej. tiger)' : 'Cédula';
+  document.getElementById('vaCed').setAttribute('inputmode', mos ? 'text' : 'numeric');
 }
 async function claveVendedorUI(id, nombre){
   const cl = prompt('Nueva clave para ' + nombre + ' (mínimo 6 caracteres):');
