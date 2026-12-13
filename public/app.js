@@ -232,6 +232,7 @@ function renderAcct(){
   const btn = document.getElementById('acctBtn');
   btn.innerHTML = `<span class="acct-label">${state.profile ? esc(isVend() && !isAdmin() ? vendName() : state.profile.email.split('@')[0]) + ' · salir' : 'Ingresar'}</span>`;
   document.getElementById('passBtn').style.display = state.profile ? '' : 'none';
+  document.getElementById('passBtn').textContent = isAdmin() ? 'Mi cuenta' : 'Contraseña';
 }
 async function onAcctClick(){
   if(state.profile){
@@ -326,11 +327,46 @@ async function submitAuth(){
   setTimeout(()=>{ closeModal('authModal'); render(); loadPage(false); }, 500);
 }
 
-async function changePass(){
-  const n = prompt('Nueva contraseña (mínimo 6 caracteres):');
-  if(!n) return;
-  const { error } = await sb.auth.updateUser({ password: n });
-  alert(error ? 'No se pudo actualizar: '+error.message : 'Contraseña actualizada.');
+// Mi cuenta: cambiar clave (todos) y correo de entrada (solo administrador)
+function changePass(){
+  ['mcPass1','mcPass2','mcClave','mcCorreo'].forEach(id => { const el = document.getElementById(id); el.value = ''; if(el.type === 'text' && id !== 'mcCorreo') el.type = 'password'; });
+  document.querySelectorAll('#cuentaModal .eye').forEach(b => { b.innerHTML = OJO; b.setAttribute('aria-label', 'Ver contraseña'); });
+  document.getElementById('mcMsg1').innerHTML = ''; document.getElementById('mcMsg2').innerHTML = '';
+  document.getElementById('mcCorreoBox').style.display = isAdmin() ? '' : 'none';
+  document.getElementById('mcTitle').textContent = isAdmin() ? 'Mi cuenta' : 'Cambiar contraseña';
+  document.getElementById('mcActual').textContent = (state.profile && state.profile.email || '').replace(VEND_DOMAIN, ' (cédula)');
+  openModal('cuentaModal');
+}
+const OJO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OJO_NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function verClave(id, btn){ const el = document.getElementById(id); const ver = el.type === 'password'; el.type = ver ? 'text' : 'password'; btn.innerHTML = ver ? OJO_NO : OJO; btn.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Ver contraseña'); }
+async function guardarClave(){
+  const a = document.getElementById('mcPass1').value, b = document.getElementById('mcPass2').value, msg = document.getElementById('mcMsg1');
+  const err = t => msg.innerHTML = `<div class="msg err">${t}</div>`;
+  if(a.length < 6) return err('La contraseña debe tener mínimo 6 caracteres.');
+  if(a !== b) return err('Las dos contraseñas no coinciden. Escríbalas otra vez.');
+  const btn = document.getElementById('mcBtn1'); btn.disabled = true;
+  const { error } = await sb.auth.updateUser({ password: a });
+  btn.disabled = false;
+  if(error) return err('No se pudo cambiar: ' + esc(/same|different/i.test(error.message) ? 'la nueva clave es igual a la actual.' : error.message));
+  document.getElementById('mcPass1').value = ''; document.getElementById('mcPass2').value = '';
+  msg.innerHTML = '<div class="msg ok">Contraseña cambiada. Úsela la próxima vez que ingrese.</div>';
+}
+async function guardarCorreo(){
+  const correo = document.getElementById('mcCorreo').value.trim(), clave = document.getElementById('mcClave').value, msg = document.getElementById('mcMsg2');
+  const err = t => msg.innerHTML = `<div class="msg err">${esc(t)}</div>`;
+  if(!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(correo)) return err('Escriba un correo válido.');
+  if(!clave) return err('Escriba su clave actual para confirmar.');
+  const btn = document.getElementById('mcBtn2'); btn.disabled = true;
+  let r; try{ r = await sb.rpc('admin_cambiar_correo', { p_clave: clave, p_correo: correo }); }catch(e){ r = { error: e }; }
+  btn.disabled = false;
+  if(r.error) return err(friendlyError(r.error));
+  try{ await sb.auth.refreshSession(); }catch(e){}
+  if(state.profile) state.profile.email = r.data;
+  document.getElementById('mcActual').textContent = r.data;
+  document.getElementById('mcClave').value = ''; document.getElementById('mcCorreo').value = '';
+  msg.innerHTML = `<div class="msg ok">Listo. Desde ahora ingresa con <b>${esc(r.data)}</b> y la misma clave.</div>`;
+  render();
 }
 
 // ───────────────────────────── Admin: panel ────────────────────────────

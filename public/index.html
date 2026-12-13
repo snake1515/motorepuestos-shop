@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213k">
+<link rel="stylesheet" href="styles.css?v=20261213m">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -236,6 +236,27 @@
   <iframe id="totPreview" class="tot-prev" title="Vista previa del totalizador"></iframe>
 </div></div>
 
+<div class="modal-bg" id="cuentaModal"><div class="modal" style="max-width:460px">
+  <button class="close-x" onclick="closeModal('cuentaModal')" aria-label="Cerrar">✕</button>
+  <h2 id="mcTitle">Mi cuenta</h2>
+  <p class="note">Ingresa con: <b id="mcActual"></b></p>
+  <div class="cfg-box">
+    <h3>Cambiar contraseña</h3>
+    <div class="field"><label for="mcPass1">Nueva contraseña</label><div class="pass-wrap"><input id="mcPass1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"><button type="button" class="eye" onclick="verClave('mcPass1',this)" aria-label="Ver contraseña">👁</button></div></div>
+    <div class="field"><label for="mcPass2">Repita la nueva contraseña</label><div class="pass-wrap"><input id="mcPass2" type="password" autocomplete="new-password"><button type="button" class="eye" onclick="verClave('mcPass2',this)" aria-label="Ver contraseña">👁</button></div></div>
+    <div id="mcMsg1"></div>
+    <button class="btn" style="width:100%" id="mcBtn1" onclick="guardarClave()">Guardar contraseña</button>
+  </div>
+  <div class="cfg-box" id="mcCorreoBox" style="margin-top:14px">
+    <h3>Cambiar correo de entrada</h3>
+    <div class="field"><label for="mcCorreo">Correo nuevo</label><input id="mcCorreo" type="email" autocomplete="email" placeholder="nuevo@correo.com"></div>
+    <div class="field"><label for="mcClave">Su clave actual (para confirmar)</label><div class="pass-wrap"><input id="mcClave" type="password" autocomplete="current-password"><button type="button" class="eye" onclick="verClave('mcClave',this)" aria-label="Ver contraseña">👁</button></div></div>
+    <div id="mcMsg2"></div>
+    <button class="btn-outline" style="width:100%" id="mcBtn2" onclick="guardarCorreo()">Cambiar correo</button>
+    <p class="note" style="margin-top:8px">El cambio es inmediato y sigue siendo administrador. La clave no cambia.</p>
+  </div>
+</div></div>
+
 <div class="modal-bg" id="cvModal"><div class="modal" style="max-width:440px">
   <button class="close-x" onclick="closeModal('cvModal')" aria-label="Cerrar">✕</button>
   <h2 id="cvTitle">Vendedor del pedido</h2>
@@ -303,7 +324,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213k"></script>
-<script src="app.js?v=20261213k"></script>
+<script src="config.js?v=20261213m"></script>
+<script src="app.js?v=20261213m"></script>
 </body>
 </html>
