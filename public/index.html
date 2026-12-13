@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213c">
+<link rel="stylesheet" href="styles.css?v=20261213d">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -209,6 +209,7 @@
     <div class="vd-grid">
       <div class="field"><label for="vdEntrega">Entrega</label><select id="vdEntrega" onchange="vendField()"></select></div>
       <div class="field"><label for="vdMedio">Forma de pago</label><select id="vdMedio" onchange="vendField()"></select></div>
+      <div class="field"><label for="vdPlazo">Condición de pago</label><select id="vdPlazo" onchange="vendField()"></select></div>
     </div>
     <div class="field" id="vdDirBox" style="display:none"><label for="vdDir">Dirección de entrega</label><input id="vdDir" oninput="vendField()" placeholder="Calle, número, barrio"></div>
     <div class="field"><label for="vdNota">Nota (opcional)</label><textarea id="vdNota" rows="2" maxlength="400" oninput="vendField()"></textarea></div>
@@ -232,7 +233,7 @@
 
 <div class="modal-bg" id="ventasModal"><div class="modal">
   <button class="close-x" onclick="closeModal('ventasModal')" aria-label="Cerrar">✕</button>
-  <h2>Pedidos registrados</h2>
+  <h2>Pedidos de vendedores</h2>
   <p class="note">Toca un pedido para ver, imprimir o reenviar su totalizador.</p>
   <div id="ventasList"></div>
 </div></div>
@@ -243,13 +244,14 @@
   <h2>Vendedores</h2>
   <p class="note">El vendedor entra en «Ingresar» escribiendo su <b>cédula</b> y la clave. Ve los precios de catálogo y registra pedidos con descuento.</p>
   <div id="vaMsg"></div>
-  <div class="cfg-box"><h3>Nuevo vendedor</h3>
+  <div class="cfg-box"><h3>Nuevo usuario</h3>
     <div class="vd-grid">
       <div class="field"><label for="vaCed">Cédula</label><input id="vaCed" inputmode="numeric" autocomplete="off"></div>
       <div class="field"><label for="vaNom">Nombre</label><input id="vaNom" autocomplete="off"></div>
       <div class="field"><label for="vaClave">Clave (mínimo 6)</label><input id="vaClave" type="text" autocomplete="off"></div>
     </div>
-    <button class="btn" id="vaBtn" onclick="crearVendedorUI()">Crear vendedor</button></div>
+    <label class="check"><input type="checkbox" id="vaAdmin"> Administrador (acceso total al panel; también puede tomar pedidos)</label>
+    <button class="btn" id="vaBtn" onclick="crearVendedorUI()">Crear usuario</button></div>
   <div id="vendList"></div>
 </div></div>
 
@@ -286,7 +288,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213c"></script>
-<script src="app.js?v=20261213c"></script>
+<script src="config.js?v=20261213d"></script>
+<script src="app.js?v=20261213d"></script>
 </body>
 </html>

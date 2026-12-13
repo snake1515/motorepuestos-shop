@@ -54,7 +54,7 @@ function toTitle(s){
 function priceFor(base){ return Number(base) || 0; }
 // Precios solo con cuenta (Configuración → "Precios solo para clientes con cuenta")
 function canSeePrices(){ return !state.settings.precios_privados || !!(state.profile && (state.profile.is_admin || state.profile.activo !== false)); }
-const LOCK_TXT = '🔒 Ingresa para ver el precio';
+const LOCK_TXT = '🔒 Ingresa para ver precio y existencias';
 function openLogin(texto){
   switchAuth('login'); openModal('authModal');
   document.getElementById('authMsg').innerHTML = `<div class="msg warn">${esc(texto || 'Ingresa o crea tu cuenta para ver los precios y hacer pedidos.')}</div>`;
@@ -197,7 +197,7 @@ function cardHtml(p){
       <div class="cat-tag">${esc(p.category)}${p.marca ? ' · ' + esc(p.marca) : ''}</div>
       ${canSeePrices() ? `<div class="price-row"><span class="price">${fmt(fp)}</span>${showBase ? `<span class="price-base">${fmt(p.price)}</span>` : ''}</div>`
         : `<button class="price-lock" onclick="openLogin()">${LOCK_TXT}</button>`}
-      <div class="stock ${out?'out':''}">${out ? 'Agotado' : p.disponible + (p.disponible===1 ? ' disponible' : ' disponibles')}</div>
+      ${canSeePrices() ? `<div class="stock ${out?'out':''}">${out ? 'Agotado' : p.disponible + (p.disponible===1 ? ' disponible' : ' disponibles')}</div>` : ''}
       ${enCarro ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">Cambiar cantidad</button>`
         : !canSeePrices() ? `<button class="btn-outline btn-sm" onclick="openLogin()">Ingresar o crear cuenta</button>`
         : `<button class="btn btn-sm" ${out || !storeOpen() ? 'disabled' : ''} onclick="openProduct(${p.id})">${out ? 'Agotado' : 'Agregar'}</button>`}
@@ -242,7 +242,8 @@ function renderAdminBar(){
   const bar = document.getElementById('adminBar');
   if(!isVend()){ bar.innerHTML=''; return; }
   const n = loadCart().length;
-  const vend = `<button class="btn-outline btn-sm" onclick="openMisVentas()">Mis pedidos registrados</button>
+  // El vendedor solo ve catálogo y hace pedidos; el historial de pedidos es del administrador
+  const vend = `${isAdmin() ? '<button class="btn-outline btn-sm" onclick="openMisVentas()">Pedidos de vendedores</button>' : ''}
     <button class="btn btn-sm" onclick="openVendor()">Pedido en curso${n ? ' (' + n + ')' : ''}</button>`;
   bar.innerHTML = isAdmin()
     ? `<div class="row vbar"><span class="badge">Modo administrador</span>
@@ -571,7 +572,7 @@ function orderCardHtml(o){
     <div class="ometa">${new Date(o.created_at).toLocaleString('es-CO')}${o.nit_cc ? ' · NIT/CC ' + esc(o.nit_cc) : ''}${o.whatsapp ? ' · WhatsApp ' + esc(o.whatsapp) : ''}${o.user_email ? ' · ' + esc(o.user_email) : ''}</div>
     <div class="ometa"><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? ' · Pago: ' + esc(o.medio_pago) : ''}</div>
     ${o.nota ? `<div class="ometa">Nota: ${esc(o.nota)}</div>` : ''}
-    ${o.vendedor_nombre ? `<div class="ometa">Vendedor: <b>${esc(o.vendedor_nombre)}</b>${Number(o.descuento) ? ` · Precio de catálogo ${fmt(o.subtotal_catalogo)} · Descuento −${fmt(o.descuento)}` : ''}</div>` : ''}
+    ${o.vendedor_nombre ? `<div class="ometa">Vendedor: <b>${esc(o.vendedor_nombre)}</b> · ${plazoTexto(o.plazo_dias)}${Number(o.descuento) ? ` · Precio de catálogo ${fmt(o.subtotal_catalogo)} · Descuento −${fmt(o.descuento)}` : ''}</div>` : ''}
     <ul class="olines">${items.map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}${Number(i.desc_pct) ? ` <em class="odsc">−${Number(i.desc_pct)}%</em>` : ''}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
       <b class="ototal">Total ${fmt(o.total)}</b>${o.vendedor_nombre ? `<button class="btn-outline btn-sm" onclick='openTotalizador(orderToTot(${o.id}))'>Totalizador</button>` : ''}
@@ -582,7 +583,7 @@ function orderCardHtml(o){
 function orderToTot(id){
   const o = state.orders.find(x => x.id === id) || {};
   return { id: o.id, created_at: o.created_at, name: o.customer_name, nit_cc: o.nit_cc, whatsapp: o.whatsapp, ciudad: o.ciudad,
-    entrega: o.entrega, direccion: o.direccion, medio_pago: o.medio_pago, nota: o.nota, total: o.total, vendedor: o.vendedor_nombre,
+    entrega: o.entrega, direccion: o.direccion, medio_pago: o.medio_pago, nota: o.nota, total: o.total, vendedor: o.vendedor_nombre, plazo_dias: o.plazo_dias,
     subtotal_catalogo: o.subtotal_catalogo, descuento: o.descuento,
     items: (o.order_items || []).slice().sort((a, b) => a.id - b.id).map(i => ({ code: i.code, name: i.name, qty: i.qty, price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct })) };
 }
@@ -596,14 +597,14 @@ async function changeOrderStatus(id, status){
   loadAdminProducts();
 }
 async function exportOrders(){
-  const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal']];
+  const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Condición de pago', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal']];
   for(let from = 0; from < 5000; from += 500){
     let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).range(from, from + 499);
     if(state.ordersFilter !== 'todos') q = q.eq('status', state.ordersFilter);
     const { data, error } = await q;
     if(error){ alert(friendlyError(error)); return; }
     data.forEach(o => (o.order_items || []).sort((a,b) => a.id - b.id).forEach(i => rows.push([
-      o.id, new Date(o.created_at).toLocaleString('es-CO'), ESTADOS[o.status] || o.status, o.vendedor_nombre || '', o.customer_name || '', o.nit_cc || '',
+      o.id, new Date(o.created_at).toLocaleString('es-CO'), ESTADOS[o.status] || o.status, o.vendedor_nombre || '', o.vendedor_nombre ? plazoTexto(o.plazo_dias) : '', o.customer_name || '', o.nit_cc || '',
       o.whatsapp || '', o.user_email || '', ENTREGAS[o.entrega] || '', o.direccion || '', o.ciudad || '', o.medio_pago || '', o.nota || '',
       i.code || '', i.name, i.qty, Number(i.precio_catalogo != null ? i.precio_catalogo : i.price), Number(i.desc_pct) || 0, Number(i.price), i.qty * Number(i.price)])));
     if(data.length < 500) break;
@@ -1416,6 +1417,7 @@ function renderQtyModal(){
   inc.style.display = have ? '' : 'none';
   if(have) inc.innerHTML = `<b>⚠ Ya hay ${have} ${have === 1 ? 'unidad' : 'unidades'} de este producto en el carro.</b> Elige la cantidad total que quieres y toca «Actualizar». <button class="linklike" onclick="removeFromCart(${p.id});closeModal('qtyModal')">Quitarlo del carro</button>`;
   const fp = priceFor(p.price);
+  const ver = canSeePrices();
   document.getElementById('qtyThumb').innerHTML = p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : NO_IMG;
   document.getElementById('qtyCat').textContent = p.category + (p.code ? ' · ' + p.code : '');
   const info = [p.marca ? `<div><span>Marca</span><b>${esc(p.marca)}</b></div>` : '',
@@ -1423,9 +1425,8 @@ function renderQtyModal(){
     p.descripcion ? `<p>${esc(p.descripcion)}</p>` : ''].join('');
   const qi = document.getElementById('qtyInfo'); qi.innerHTML = info; qi.style.display = info ? '' : 'none';
   document.getElementById('qtyName').textContent = p.name;
-  const ver = canSeePrices();
   document.getElementById('qtyPrice').textContent = ver ? fmt(fp) : LOCK_TXT;
-  document.getElementById('qtyStock').textContent = disp < 1 ? 'Agotado' : (disp + (disp === 1 ? ' disponible' : ' disponibles'));
+  document.getElementById('qtyStock').textContent = !ver ? '' : disp < 1 ? 'Agotado' : (disp + (disp === 1 ? ' disponible' : ' disponibles'));
   document.getElementById('qtyStock').className = 'stock' + (disp < 1 ? ' out' : '');
   document.getElementById('qtyInput').value = max > 0 ? state.qty : 0;
   document.getElementById('qtySub').textContent = ver ? fmt(fp * (max > 0 ? state.qty : 0)) : '—';
@@ -1607,11 +1608,15 @@ const VEND_KEY = 'jk2m_vendedor';
 function isVend(){ return !!(state.profile && (state.profile.is_admin || (state.profile.rol === 'vendedor' && state.profile.activo !== false))); }
 function vendName(){ const p = state.profile || {}; return p.nombre || (p.email || '').split('@')[0]; }
 function vendState(){
-  if(!state.vend) state.vend = Object.assign({ cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', q: '', found: [] },
+  if(!state.vend) state.vend = Object.assign({ cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, q: '', found: [] },
     lsGet(VEND_KEY, {}));
   return state.vend;
 }
-function saveVend(){ const v = vendState(); lsSet(VEND_KEY, { cliente: v.cliente, desc: v.desc, entrega: v.entrega, dir: v.dir, medio: v.medio, nota: v.nota }); }
+function saveVend(){ const v = vendState(); lsSet(VEND_KEY, { cliente: v.cliente, desc: v.desc, entrega: v.entrega, dir: v.dir, medio: v.medio, nota: v.nota, plazo: v.plazo }); }
+// Condición de pago: contado o crédito
+const PLAZOS = [[0, 'Contado'], [15, 'Crédito a 15 días'], [30, 'Crédito a 30 días'], [45, 'Crédito a 45 días']];
+function plazoTexto(d){ d = Number(d) || 0; return d ? 'Crédito a ' + d + ' días' : 'Contado'; }
+function plazoVence(o){ const d = Number(o.plazo_dias) || 0; if(!d) return ''; const f = new Date(o.created_at || Date.now()); f.setDate(f.getDate() + d); return f.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }); }
 function pctNum(v){ const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? null : Math.round(n * 100) / 100; }
 function descMax(){ return Number(state.settings.desc_max) || 30; }
 function escalas(){
@@ -1656,6 +1661,7 @@ function renderVendor(){
   document.getElementById('vdDir').value = v.dir || '';
   document.getElementById('vdMedio').innerHTML = '<option value="">Por definir</option>' + ms.map(m => `<option ${v.medio === m.nombre ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('');
   document.getElementById('vdNota').value = v.nota || '';
+  document.getElementById('vdPlazo').innerHTML = PLAZOS.map(([d, l]) => `<option value="${d}" ${Number(v.plazo) === d ? 'selected' : ''}>${l}</option>`).join('');
   document.getElementById('vdDesc').value = v.desc === '' || v.desc == null ? '' : v.desc;
   document.getElementById('vdMsg').innerHTML = '';
 }
@@ -1781,6 +1787,7 @@ function vendField(){
   v.dir = document.getElementById('vdDir').value;
   v.medio = document.getElementById('vdMedio').value;
   v.nota = document.getElementById('vdNota').value;
+  v.plazo = Number(document.getElementById('vdPlazo').value) || 0;
   document.getElementById('vdDirBox').style.display = v.entrega === 'recoger' ? 'none' : '';
   saveVend();
 }
@@ -1809,13 +1816,13 @@ async function confirmVendOrder(){
     res = await sb.rpc('create_order_vendedor', {
       p_cliente: { nit, nombre: c.nombre.trim(), whatsapp: wa, ciudad: (c.ciudad || '').trim(), direccion: v.entrega !== 'recoger' ? v.dir : '' },
       p_items: cart.map(it => ({ product_id: it.id, qty: it.qty, desc: pctNum(it.d) })),
-      p_desc: pctNum(v.desc) || 0, p_entrega: v.entrega, p_direccion: v.dir, p_ciudad: c.ciudad || '', p_nota: v.nota, p_medio: v.medio,
+      p_desc: pctNum(v.desc) || 0, p_entrega: v.entrega, p_direccion: v.dir, p_ciudad: c.ciudad || '', p_nota: v.nota, p_medio: v.medio, p_plazo: Number(v.plazo) || 0,
     });
   }catch(e){ res = { error: e }; }
   btn.disabled = false; btn.textContent = 'Registrar pedido';
   if(res.error) return err('No se pudo registrar: ' + friendlyError(res.error));
   saveCart([]);
-  Object.assign(v, { cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', q: '', found: [] });
+  Object.assign(v, { cliente: null, resumen: null, desc: '', entrega: 'recoger', dir: '', medio: '', nota: '', plazo: 0, q: '', found: [] });
   saveVend();
   closeModal('vendModal');
   render(); loadPage(false);
@@ -1845,7 +1852,8 @@ function totDoc(o, fmtType){
   const pie = due ? `<p class="pp"><b>${due.pct}% adicional</b> si paga antes del ${due.fecha} (${due.dias} días de la factura).</p>` : '';
   if(fmtType === 'tirilla'){
     return `<div class="tk"><img src="logo-jk2m.png" alt=""><h1>${esc(storeName())}</h1>
-      <p class="c">Pedido #${o.id} · ${esc(fecha)}</p>${o.vendedor ? `<p class="c">Vendedor: ${esc(o.vendedor)}</p>` : ''}
+      <p class="c">Pedido #${o.id} · ${esc(fecha)}</p>${o.vendedor ? `<p class="c vd"><b>Vendedor: ${esc(o.vendedor)}</b></p>` : ''}
+      <p class="c"><b>${esc(plazoTexto(o.plazo_dias))}</b>${plazoVence(o) ? ' · vence ' + esc(plazoVence(o)) : ''}</p>
       <hr><p>${cli.map(esc).join('<br>')}</p><hr>
       ${rows.map(r => `<div class="it"><b>${esc(r.name)}</b>${r.code ? `<small>${esc(r.code)}</small>` : ''}
         <div class="ln"><span>${r.qty} × ${fmt(r.pc)}${r.d ? ` −${r.d}%` : ''}</span><span>${fmt(r.sub)}</span></div>${r.d ? `<div class="ln mut"><span>Precio con desc.</span><span>${fmt(r.net)} c/u</span></div>` : ''}</div>`).join('')}
@@ -1854,8 +1862,10 @@ function totDoc(o, fmtType){
       <div class="ln tot"><span>TOTAL</span><span>${fmt(o.total)}</span></div>
       <hr>${pie}<p class="c mut">${esc(entregaTexto(o))}${o.medio_pago ? ' · ' + esc(o.medio_pago) : ''}</p>${o.nota ? `<p class="mut">Nota: ${esc(o.nota)}</p>` : ''}</div>`;
   }
-  return `<div class="dc"><div class="hd"><img src="logo-jk2m.png" alt=""><div><h1>Pedido #${o.id}</h1><p>${esc(fecha)}</p>${o.vendedor ? `<p>Vendedor: <b>${esc(o.vendedor)}</b></p>` : ''}</div></div>
+  return `<div class="dc"><div class="hd"><img src="logo-jk2m.png" alt=""><div><h1>Pedido #${o.id}</h1><p>${esc(fecha)}</p></div></div>
     <div class="cl"><div><small>Cliente</small><b>${esc(o.name || '')}</b><span>${cli.slice(1).map(esc).join(' · ')}</span></div>
+      <div><small>Vendedor</small><b>${esc(o.vendedor || '—')}</b></div>
+      <div><small>Condición de pago</small><b>${esc(plazoTexto(o.plazo_dias))}</b>${plazoVence(o) ? `<span>Vence el ${esc(plazoVence(o))}</span>` : ''}</div>
       <div><small>Entrega</small><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? `<span>Pago: ${esc(o.medio_pago)}</span>` : ''}</div></div>
     <table><thead><tr><th>Código</th><th>Producto</th><th class="n">Cant.</th><th class="n">Precio catálogo</th><th class="n">Desc.</th><th class="n">Precio con desc.</th><th class="n">Subtotal</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="cd">${esc(r.code)}</td><td>${esc(r.name)}</td><td class="n">${r.qty}</td><td class="n">${fmt(r.pc)}</td><td class="n">${r.d ? r.d + '%' : '—'}</td><td class="n">${fmt(r.net)}</td><td class="n b">${fmt(r.sub)}</td></tr>`).join('')}</tbody></table>
@@ -1897,7 +1907,8 @@ function totWaText(o){
   const cat = o.subtotal_catalogo != null ? Number(o.subtotal_catalogo) : rows.reduce((s, r) => s + r.pc * r.qty, 0);
   l.push('', `Precio de catálogo: ${fmt(cat)}`, `Descuento: ${fmt(cat - Number(o.total))}`, `*Total a pagar: ${fmt(o.total)}*`);
   if(due) l.push('', `${due.pct}% adicional si paga antes del ${due.fecha}.`);
-  if(o.vendedor) l.push('', `Vendedor: ${o.vendedor}`);
+  l.push('', `Condición de pago: ${plazoTexto(o.plazo_dias)}${plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''}`);
+  if(o.vendedor) l.push(`Vendedor: ${o.vendedor}`);
   return l.join('\n');
 }
 function printTot(fmtType){
@@ -1919,7 +1930,7 @@ function printTot(fmtType){
 function totCanvas(o){
   const rows = totRows(o), due = totDue(o);
   const W = 900, pad = 36, rowH = 46;
-  const H = 300 + rows.length * rowH + (due ? 50 : 0) + 40;
+  const H = 324 + rows.length * rowH + (due ? 50 : 0) + 40;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
   x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
@@ -1932,6 +1943,8 @@ function totCanvas(o){
   x.fillStyle = '#14181D'; x.font = '700 20px Arial'; x.fillText(fitText(x, o.name || '', W - 2 * pad), pad, y);
   x.font = '15px Arial'; x.fillStyle = '#555'; y += 24;
   x.fillText(fitText(x, [o.nit_cc ? 'CC/NIT ' + o.nit_cc : '', o.whatsapp ? 'Tel. ' + o.whatsapp : '', o.ciudad || '', entregaTexto(o)].filter(Boolean).join(' · '), W - 2 * pad), pad, y);
+  y += 24; x.font = '700 15px Arial'; x.fillStyle = '#14181D';
+  x.fillText(fitText(x, (o.vendedor ? 'Vendedor: ' + o.vendedor + '   ·   ' : '') + plazoTexto(o.plazo_dias) + (plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''), W - 2 * pad), pad, y);
   y += 30;
   const cols = [[pad, 'PRODUCTO', 'left'], [470, 'CANT.', 'right'], [590, 'CATÁLOGO', 'right'], [660, 'DESC.', 'right'], [770, 'CON DESC.', 'right'], [W - pad, 'SUBTOTAL', 'right']];
   x.fillStyle = '#1B2026'; x.fillRect(pad - 10, y - 20, W - 2 * pad + 20, 30);
@@ -1976,7 +1989,7 @@ async function openMisVentas(){
   if(res.error){ box.innerHTML = `<div class="empty">${esc(friendlyError(res.error))}</div>`; return; }
   state.misVentas = res.data || [];
   box.innerHTML = state.misVentas.length ? state.misVentas.map((o, i) => `<button class="my-order vd-venta" onclick="closeModal('ventasModal');openTotalizador(state.misVentas[${i}])">
-      <b>#${o.id} · ${esc(o.name || '')}</b><span>${new Date(o.created_at).toLocaleDateString('es-CO')} · <span class="st st-${o.status}">${ESTADOS[o.status] || o.status}</span>${isAdmin() && o.vendedor ? ' · ' + esc(o.vendedor) : ''}</span><span>${fmt(o.total)}${Number(o.descuento) ? ` <small>(desc. ${fmt(o.descuento)})</small>` : ''}</span></button>`).join('')
+      <b>#${o.id} · ${esc(o.name || '')}</b><span>${new Date(o.created_at).toLocaleDateString('es-CO')} · ${plazoTexto(o.plazo_dias)} · <span class="st st-${o.status}">${ESTADOS[o.status] || o.status}</span>${isAdmin() && o.vendedor ? ' · ' + esc(o.vendedor) : ''}</span><span>${fmt(o.total)}${Number(o.descuento) ? ` <small>(desc. ${fmt(o.descuento)})</small>` : ''}</span></button>`).join('')
     : '<div class="empty">Todavía no has registrado pedidos.</div>';
 }
 
@@ -1991,12 +2004,12 @@ async function openVendedoresAdmin(){
 }
 async function loadVendedores(){
   const box = document.getElementById('vendList');
-  const { data, error } = await sb.from('profiles').select('id,nombre,cedula,activo,created_at').eq('rol', 'vendedor').order('nombre');
+  const { data, error } = await sb.from('profiles').select('id,nombre,cedula,activo,is_admin,created_at').eq('rol', 'vendedor').order('nombre');
   if(error){ box.innerHTML = `<div class="msg err">${esc(friendlyError(error))}. ¿Ya corriste migracion_vendedores_v4.sql?</div>`; return; }
   box.innerHTML = data.length ? `<div class="va-list">${data.map(u => `<div class="va-row ${u.activo ? '' : 'off'}">
-      <div><b>${esc(u.nombre || 'Sin nombre')}</b><span>Cédula ${esc(u.cedula || '')}${u.activo ? '' : ' · <em>Desactivado</em>'}</span></div>
+      <div><b>${esc(u.nombre || 'Sin nombre')}${u.is_admin ? ' <span class="badge">Administrador</span>' : ''}</b><span>Cédula ${esc(u.cedula || '')}${u.activo ? '' : ' · <em>Desactivado</em>'}</span></div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn-outline btn-sm" onclick="claveVendedorUI('${u.id}','${esc(u.nombre || '')}')">Cambiar clave</button>
-      <button class="btn-outline btn-sm" onclick="activarVendedorUI('${u.id}',${!u.activo})">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')}</div>`
+      ${u.is_admin ? '' : `<button class="btn-outline btn-sm" onclick="activarVendedorUI('${u.id}',${!u.activo})">${u.activo ? 'Desactivar' : 'Activar'}</button>`}</div></div>`).join('')}</div>`
     : '<div class="empty">Todavía no hay vendedores.</div>';
 }
 async function crearVendedorUI(){
@@ -2008,10 +2021,12 @@ async function crearVendedorUI(){
   if(nom.length < 3){ msg.innerHTML = '<div class="msg err">Escribe el nombre del vendedor.</div>'; return; }
   if(cl.length < 6){ msg.innerHTML = '<div class="msg err">La clave debe tener mínimo 6 caracteres.</div>'; return; }
   const btn = document.getElementById('vaBtn'); btn.disabled = true;
-  let res; try{ res = await sb.rpc('crear_vendedor', { p_cedula: ced, p_nombre: nom, p_clave: cl }); }catch(e){ res = { error: e }; }
+  const adm = document.getElementById('vaAdmin').checked;
+  let res; try{ res = await sb.rpc('crear_vendedor', { p_cedula: ced, p_nombre: nom, p_clave: cl, p_admin: adm }); }catch(e){ res = { error: e }; }
   btn.disabled = false;
   if(res.error){ msg.innerHTML = `<div class="msg err">${esc(friendlyError(res.error))}</div>`; return; }
-  msg.innerHTML = `<div class="msg ok">Listo. ${esc(nom)} entra con la cédula <b>${esc(ced)}</b> y la clave que escribiste.</div>`;
+  msg.innerHTML = `<div class="msg ok">Listo. ${esc(nom)} entra con la cédula <b>${esc(ced)}</b> y la clave que escribiste${adm ? ', con <b>acceso total de administrador</b>' : ''}.</div>`;
+  document.getElementById('vaAdmin').checked = false;
   ['vaCed', 'vaNom', 'vaClave'].forEach(id => { document.getElementById(id).value = ''; });
   loadVendedores();
 }
