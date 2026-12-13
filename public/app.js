@@ -1742,13 +1742,30 @@ function nuevoCliente(){
   v.resumen = null; v.found = []; v.q = '';
   saveVend(); document.getElementById('vdCliente').innerHTML = vendClienteHtml();
   const el = document.getElementById(v.cliente.nit ? 'vcNombre' : 'vcNit'); if(el) el.focus();
+  resumenNuevo();
+}
+// Cliente nuevo en la lista, pero con cuenta en la tienda: trae su % habitual por la cédula
+let resTimer = null;
+function resumenNuevo(){
+  clearTimeout(resTimer);
+  resTimer = setTimeout(async () => {
+    const v = vendState(), c = v.cliente; if(!c || !c.nuevo) return;
+    const nit = (c.nit || '').replace(/\D/g, '');
+    if(nit.length < 5){ if(v.resumen){ v.resumen = null; renderVendLines(); } return; }
+    try{
+      const { data } = await sb.rpc('cliente_resumen', { p_nit: nit });
+      if(v.cliente === c && (c.nit || '').replace(/\D/g, '') === nit){ v.resumen = data && Number(data.pct_sugerido) ? data : null; renderVendLines(); }
+    }catch(e){}
+  }, 400);
 }
 function cambiarCliente(){ const v = vendState(); v.cliente = null; v.resumen = null; saveVend(); document.getElementById('vdCliente').innerHTML = vendClienteHtml(); const q = document.getElementById('vdQ'); if(q) q.focus(); }
 function vendClienteField(){
   const v = vendState(); if(!v.cliente) return;
   const g = id => document.getElementById(id).value;
+  const antes = v.cliente.nit;
   Object.assign(v.cliente, { nit: g('vcNit'), nombre: g('vcNombre'), whatsapp: g('vcWa'), ciudad: g('vcCiudad'), direccion: g('vcDir') });
   saveVend();
+  if(v.cliente.nuevo && v.cliente.nit !== antes) resumenNuevo();
 }
 function addFrecuente(id){ if(addToCart(id, 1)){ renderVendLines(); document.getElementById('vdCliente').innerHTML = vendClienteHtml(); } }
 
