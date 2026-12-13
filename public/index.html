@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213j">
+<link rel="stylesheet" href="styles.css?v=20261213k">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -91,6 +91,8 @@
   <img src="logo-jk2m.png" alt="" width="75" height="32">
   <span>JK2M Repuestos · Los pedidos se confirman y se pagan por WhatsApp.</span>
   <button class="linkbtn" onclick="openMyOrders()">Mis pedidos</button>
+  <button class="linkbtn install-btn" style="display:none" onclick="instalarApp()">📲 Instalar la app</button>
+  <span class="note ios-hint" style="display:none">📲 En iPhone: Compartir → "Agregar a inicio" para instalarla.</span>
 </div>
 <a class="by-sg" href="https://softgestapps.com" target="_blank" rel="noopener" aria-label="Desarrollado por SoftGest (abre softgestapps.com)">
   <span>Desarrollado por</span><img src="softgest-icon.svg" alt="" width="12" height="12"><b>soft<i>gest</i></b>
@@ -103,6 +105,8 @@
   <div class="field"><label for="authEmail">Correo (vendedores: su cédula)</label><input id="authEmail" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
   <div class="field"><label for="authPass">Contraseña</label><input id="authPass" type="password" autocomplete="current-password"></div>
   <button class="btn" style="width:100%" onclick="submitAuth()" id="authSubmit">Ingresar</button>
+  <button type="button" class="btn-outline install-btn" style="width:100%;margin-top:10px;display:none" onclick="instalarApp()">📲 Instalar la app en este equipo</button>
+  <p class="note ios-hint" style="display:none;margin-top:10px">📲 Para instalarla en iPhone: toque <b>Compartir</b> y luego <b>"Agregar a inicio"</b>.</p>
 </div></div>
 
 <div class="modal-bg" id="cartModal"><div class="modal">
@@ -299,7 +303,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213j"></script>
-<script src="app.js?v=20261213j"></script>
+<script src="config.js?v=20261213k"></script>
+<script src="app.js?v=20261213k"></script>
 </body>
 </html>

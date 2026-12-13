@@ -1987,11 +1987,13 @@ function openTotalizador(o){
   document.getElementById('totTitle').textContent = 'Pedido #' + o.id + ' registrado';
   // Vista previa en un marco aparte para que los estilos de impresión no toquen la tienda
   const fr = document.getElementById('totPreview');
-  fr.onload = () => { try{ fr.style.height = (fr.contentDocument.body.scrollHeight + 24) + 'px'; }catch(e){} };
-  fr.srcdoc = totHtmlDoc(o, 'carta', 'body{padding:14px;background:#fff}');
   const wa = o.whatsapp ? waLink(o.whatsapp, totWaText(o)) : '';
   const a = document.getElementById('totWa'); a.style.display = wa ? '' : 'none'; if(wa) a.href = wa;
   openModal('totModal');
+  // En el celular la hoja carta se ve completa pero reducida, igual que impresa
+  const ANCHO = 760, w = fr.clientWidth || ANCHO, z = w < 700 ? Math.max(.35, (w - 2) / ANCHO) : 1;
+  fr.onload = () => { try{ const d = fr.contentDocument; fr.style.height = Math.ceil(d.documentElement.getBoundingClientRect().height * (z < 1 && !CSS.supports('zoom', '1') ? z : 1) + 4) + 'px'; }catch(e){} };
+  fr.srcdoc = totHtmlDoc(o, 'carta', 'body{padding:14px;background:#fff}' + (z < 1 ? `html{zoom:${z.toFixed(3)}}body{width:${ANCHO - 28}px}` : ''));
 }
 function totWaText(o){
   const rows = totRows(o), due = totDue(o);
@@ -2371,3 +2373,12 @@ init();
 if('serviceWorker' in navigator && location.protocol === 'https:'){
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
+
+// Instalar como app (igual que Moto Speed): Android/PC con el aviso del navegador, iPhone con "Agregar a inicio"
+let avisoInstalar = null;
+const enApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function mostrarInstalar(sel, on){ document.querySelectorAll(sel).forEach(el => el.style.display = on ? '' : 'none'); }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); avisoInstalar = e; if(!enApp) mostrarInstalar('.install-btn', true); });
+window.addEventListener('appinstalled', () => { avisoInstalar = null; mostrarInstalar('.install-btn', false); showToast('App instalada ✓'); });
+async function instalarApp(){ if(!avisoInstalar) return; avisoInstalar.prompt(); await avisoInstalar.userChoice; avisoInstalar = null; mostrarInstalar('.install-btn', false); }
+if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !enApp) mostrarInstalar('.ios-hint', true);
