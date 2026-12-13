@@ -426,3 +426,9 @@ fieldset.opts legend{font-size:14px;color:var(--muted);font-weight:500;margin-bo
 .by-sg:hover{opacity:1;}
 .tbl-wrap{overflow-x:auto;}
 tr.off td{opacity:.55;}
+
+/* Precios solo con cuenta */
+.price-lock{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px dashed var(--line);color:var(--muted);font-family:'Barlow',sans-serif;font-weight:600;font-size:14px;padding:8px 10px;border-radius:8px;margin:4px 0 2px;text-align:left;}
+.price-lock:hover{border-color:var(--accent);color:var(--text);}
+#introMsg .btn{margin-left:6px;vertical-align:middle;}
+.lock-band{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(153,249,3,.08);border:1px solid rgba(153,249,3,.4);border-radius:12px;padding:12px 14px;margin:0 0 16px;font-size:15px;}

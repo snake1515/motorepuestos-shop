@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS = {
   store_name: 'JK2M Repuestos', whatsapp: '', mensaje: '', tienda_abierta: true,
   mensaje_cerrada: 'La tienda en línea está cerrada en este momento. Escríbenos por WhatsApp.',
   mostrar_agotados: true, reserva_horas: 48, domicilio: true, envio_nacional: true, medios_pago: [],
-  escalas: [], desc_max: 30, pronto_pago_pct: 5, pronto_pago_dias: 5,
+  escalas: [], desc_max: 30, pronto_pago_pct: 5, pronto_pago_dias: 5, precios_privados: true,
 };
 
 let state = {
@@ -52,6 +52,13 @@ function toTitle(s){
 }
 // El catálogo muestra siempre el precio de catálogo (los descuentos los pone el vendedor)
 function priceFor(base){ return Number(base) || 0; }
+// Precios solo con cuenta (Configuración → "Precios solo para clientes con cuenta")
+function canSeePrices(){ return !state.settings.precios_privados || !!(state.profile && (state.profile.is_admin || state.profile.activo !== false)); }
+const LOCK_TXT = '🔒 Ingresa para ver el precio';
+function openLogin(texto){
+  switchAuth('login'); openModal('authModal');
+  document.getElementById('authMsg').innerHTML = `<div class="msg warn">${esc(texto || 'Ingresa o crea tu cuenta para ver los precios y hacer pedidos.')}</div>`;
+}
 function isAdmin(){ return !!(state.profile && state.profile.is_admin); }
 function storeName(){ return state.settings.store_name || 'JK2M Repuestos'; }
 function storeOpen(){ return state.settings.tienda_abierta !== false; }
@@ -188,9 +195,11 @@ function cardHtml(p){
       ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}
       <h3 class="pname" onclick="openProduct(${p.id})">${esc(p.name)}</h3>
       <div class="cat-tag">${esc(p.category)}${p.marca ? ' · ' + esc(p.marca) : ''}</div>
-      <div class="price-row"><span class="price">${fmt(fp)}</span>${showBase ? `<span class="price-base">${fmt(p.price)}</span>` : ''}</div>
+      ${canSeePrices() ? `<div class="price-row"><span class="price">${fmt(fp)}</span>${showBase ? `<span class="price-base">${fmt(p.price)}</span>` : ''}</div>`
+        : `<button class="price-lock" onclick="openLogin()">${LOCK_TXT}</button>`}
       <div class="stock ${out?'out':''}">${out ? 'Agotado' : p.disponible + (p.disponible===1 ? ' disponible' : ' disponibles')}</div>
       ${enCarro ? `<button class="btn-outline btn-sm in-cart" onclick="openProduct(${p.id})">Cambiar cantidad</button>`
+        : !canSeePrices() ? `<button class="btn-outline btn-sm" onclick="openLogin()">Ingresar o crear cuenta</button>`
         : `<button class="btn btn-sm" ${out || !storeOpen() ? 'disabled' : ''} onclick="openProduct(${p.id})">${out ? 'Agotado' : 'Agregar'}</button>`}
     </div></article>`;
 }
@@ -225,7 +234,7 @@ function renderAcct(){
   document.getElementById('passBtn').style.display = state.profile ? '' : 'none';
 }
 async function onAcctClick(){
-  if(state.profile){ await sb.auth.signOut(); state.profile=null; state.view='shop'; render(); loadPage(false); }
+  if(state.profile){ await sb.auth.signOut(); state.profile=null; state.view='shop'; state.cache.clear(); render(); loadPage(false); }
   else openModal('authModal');
 }
 
@@ -262,7 +271,8 @@ function render(){
   document.getElementById('catChips').style.display = admin ? 'none' : '';
   // La presentación solo se muestra al entrar (sin búsqueda ni categoría elegida)
   document.getElementById('intro').style.display = (admin || state.search || state.curCat!=='Todos') ? 'none' : '';
-  if(state.settings.mensaje) document.getElementById('introMsg').textContent = state.settings.mensaje;
+  document.getElementById('introMsg').textContent = state.settings.mensaje || 'Busca por nombre o por código, arma tu pedido y te confirmamos disponibilidad y pago por WhatsApp.';
+  document.getElementById('lockBand').style.display = (!admin && !canSeePrices()) ? '' : 'none';
   document.getElementById('adminPanel').style.display = admin ? 'block' : 'none';
   document.getElementById('moreWrap').style.display = admin ? 'none' : '';
   renderCatSelect(); renderAcct(); renderAdminBar(); renderClosed();
@@ -431,6 +441,7 @@ function adminConfigHtml(){
     ${chk('cfAgo', s.mostrar_agotados, 'Mostrar productos agotados en la tienda')}
     <div class="field"><label for="cfRes">Horas que un pedido pendiente aparta las unidades</label><input id="cfRes" type="number" min="1" max="720" value="${s.reserva_horas}"></div>
     ${chk('cfOpen', s.tienda_abierta, 'Tienda abierta (recibe pedidos)')}
+    ${chk('cfPriv', s.precios_privados !== false, 'Precios solo para clientes con cuenta (sin cuenta se ve el catálogo sin precios)')}
     <div class="field"><label for="cfClosed">Mensaje cuando la tienda está cerrada</label><input id="cfClosed" value="${esc(s.mensaje_cerrada||'')}"></div>
     ${escalasEditorHtml()}
     <div id="cfMsgBox"></div>
@@ -451,7 +462,7 @@ async function saveSettings(){
     store_name: v('cfName') || 'JK2M Repuestos', whatsapp: wa || null, mensaje: v('cfMsg') || null,
     medios_pago: medios, domicilio: c('cfDom'), envio_nacional: c('cfEnv'), mostrar_agotados: c('cfAgo'),
     reserva_horas: Math.min(720, Math.max(1, parseInt(v('cfRes'), 10) || 48)),
-    tienda_abierta: c('cfOpen'), mensaje_cerrada: v('cfClosed') || DEFAULT_SETTINGS.mensaje_cerrada,
+    tienda_abierta: c('cfOpen'), precios_privados: c('cfPriv'), mensaje_cerrada: v('cfClosed') || DEFAULT_SETTINGS.mensaje_cerrada,
     updated_at: new Date().toISOString(),
   };
   if(document.getElementById('escRows')){
@@ -1274,6 +1285,7 @@ function cartLine(p, qty){
 }
 function addToCart(id, qty){
   if(!storeOpen()){ showToast('La tienda está cerrada en este momento'); return; }
+  if(!canSeePrices()){ openLogin(); return false; }
   qty = Math.max(1, parseInt(qty, 10) || 1);
   const p = state.cache.get(id);
   if(!p) return;
@@ -1325,6 +1337,7 @@ async function refreshCart(){
 
 function openCart(){
   if(isVend()) return openVendor();
+  if(!canSeePrices()) return openLogin('Ingresa o crea tu cuenta para ver los precios y hacer tu pedido.');
   renderCartModal();
   document.getElementById('cartNotice').innerHTML = '';
   openModal('cartModal');
@@ -1390,7 +1403,7 @@ async function loadRelated(p){
   const rel = (data.items || []).map(remember).filter(x => x.id !== p.id && x.disponible > 0).slice(0, 8);
   if(!rel.length) return;
   document.getElementById('qtyRelated').innerHTML = `<h3 class="rel-title">También en ${esc(p.category)}</h3><div class="rel">${rel.map(r =>
-    `<button class="rel-card" onclick="openProduct(${r.id})"><span class="rel-img">${r.image_url ? `<img src="${esc(r.image_url)}" loading="lazy" alt="">` : NO_IMG}</span><span class="rel-name">${esc(r.name)}</span><b>${fmt(priceFor(r.price))}</b></button>`).join('')}</div>`;
+    `<button class="rel-card" onclick="openProduct(${r.id})"><span class="rel-img">${r.image_url ? `<img src="${esc(r.image_url)}" loading="lazy" alt="">` : NO_IMG}</span><span class="rel-name">${esc(r.name)}</span><b>${canSeePrices() ? fmt(priceFor(r.price)) : '🔒'}</b></button>`).join('')}</div>`;
 }
 function renderQtyModal(){
   const p = state.cache.get(state.qtyId);
@@ -1410,14 +1423,15 @@ function renderQtyModal(){
     p.descripcion ? `<p>${esc(p.descripcion)}</p>` : ''].join('');
   const qi = document.getElementById('qtyInfo'); qi.innerHTML = info; qi.style.display = info ? '' : 'none';
   document.getElementById('qtyName').textContent = p.name;
-  document.getElementById('qtyPrice').textContent = fmt(fp);
+  const ver = canSeePrices();
+  document.getElementById('qtyPrice').textContent = ver ? fmt(fp) : LOCK_TXT;
   document.getElementById('qtyStock').textContent = disp < 1 ? 'Agotado' : (disp + (disp === 1 ? ' disponible' : ' disponibles'));
   document.getElementById('qtyStock').className = 'stock' + (disp < 1 ? ' out' : '');
   document.getElementById('qtyInput').value = max > 0 ? state.qty : 0;
-  document.getElementById('qtySub').textContent = fmt(fp * (max > 0 ? state.qty : 0));
+  document.getElementById('qtySub').textContent = ver ? fmt(fp * (max > 0 ? state.qty : 0)) : '—';
   const btn = document.getElementById('qtyAddBtn');
-  btn.disabled = max < 1 || !storeOpen() || (have && state.qty === have);
-  btn.textContent = !storeOpen() ? 'Tienda cerrada' : disp < 1 ? 'Agotado'
+  btn.disabled = ver && (max < 1 || !storeOpen() || (have && state.qty === have));
+  btn.textContent = !ver ? 'Ingresar o crear cuenta para ver el precio' : !storeOpen() ? 'Tienda cerrada' : disp < 1 ? 'Agotado'
     : have ? (state.qty === have ? 'Ya tienes ' + have + ' en el carrito' : 'Actualizar a ' + state.qty + (state.qty === 1 ? ' unidad' : ' unidades'))
     : 'Agregar ' + state.qty + (state.qty === 1 ? ' unidad' : ' unidades') + ' al carrito';
   const ask = document.getElementById('qtyAsk');
@@ -1433,13 +1447,14 @@ function qtyType(v){
   renderQtyModal();
 }
 function confirmAdd(){
+  if(!canSeePrices()){ closeModal('qtyModal'); return openLogin(); }
   if(inCartQty(state.qtyId)) setCartQty(state.qtyId, state.qty); else addToCart(state.qtyId, state.qty);
   closeModal('qtyModal');
 }
 async function shareProduct(){
   const p = state.cache.get(state.qtyId); if(!p) return;
   const url = siteUrl() + '#p-' + p.id;
-  const text = `${p.name} — ${fmt(priceFor(p.price))} en ${storeName()}`;
+  const text = canSeePrices() ? `${p.name} — ${fmt(priceFor(p.price))} en ${storeName()}` : `${p.name} en ${storeName()}`;
   if(navigator.share){ try{ await navigator.share({ title: p.name, text, url }); return; }catch(e){ /* canceló */ } }
   window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank');
 }
@@ -2235,7 +2250,7 @@ async function init(){
     // (si no, "salir" se queda colgado esperando a que termine el mismo aviso).
     sb.auth.onAuthStateChange((ev)=>{
       if(ev === 'INITIAL_SESSION' || ev === 'TOKEN_REFRESHED') return;
-      setTimeout(async () => { await loadProfile(); render(); }, 0);
+      setTimeout(async () => { await loadProfile(); state.cache.clear(); render(); loadPage(false); }, 0);   // con o sin sesión cambian los precios
     });
   } finally {
     document.getElementById('loadingMsg').style.display = 'none';
