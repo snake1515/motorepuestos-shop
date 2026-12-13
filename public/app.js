@@ -491,6 +491,13 @@ function adminConfigHtml(){
     ${chk('cfPriv', s.precios_privados !== false, 'Precios solo para clientes con cuenta (sin cuenta se ve el catálogo sin precios)')}
     <div class="field"><label for="cfClosed">Mensaje cuando la tienda está cerrada</label><input id="cfClosed" value="${esc(s.mensaje_cerrada||'')}"></div>
     ${escalasEditorHtml()}
+    <div class="cfg-box"><h3>Rótulo de envío · quién envía</h3>
+      <div class="field"><label for="cfEnvNom">Empresa que envía</label><input id="cfEnvNom" value="${esc((s.envia || {}).nombre || '')}"></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><div class="field" style="flex:1;min-width:150px"><label for="cfEnvNit">NIT</label><input id="cfEnvNit" value="${esc((s.envia || {}).nit || '')}"></div>
+      <div class="field" style="flex:1;min-width:150px"><label for="cfEnvTel">Teléfono</label><input id="cfEnvTel" value="${esc((s.envia || {}).tel || '')}"></div>
+      <div class="field" style="flex:1;min-width:150px"><label for="cfEnvSede">Sede</label><input id="cfEnvSede" value="${esc((s.envia || {}).sede || '')}" placeholder="SEDE CÚCUTA"></div></div>
+      <div class="field"><label for="cfEnvDir">Dirección</label><input id="cfEnvDir" value="${esc((s.envia || {}).dir || '')}"></div>
+    </div>
     <div id="cfMsgBox"></div>
     <button class="btn" onclick="saveSettings()" id="cfSave">Guardar configuración</button>
     ${dangerZoneHtml()}</div>`;
@@ -512,6 +519,7 @@ async function saveSettings(){
     tienda_abierta: c('cfOpen'), precios_privados: c('cfPriv'), mensaje_cerrada: v('cfClosed') || DEFAULT_SETTINGS.mensaje_cerrada,
     updated_at: new Date().toISOString(),
   };
+  if(document.getElementById('cfEnvNom')) payload.envia = { nombre: v('cfEnvNom'), nit: v('cfEnvNit'), tel: v('cfEnvTel'), dir: v('cfEnvDir'), sede: v('cfEnvSede') };
   if(document.getElementById('escRows')){
     const dmax = Number(v('cfDmax')), ppp = Number(v('cfPpPct')), ppd = parseInt(v('cfPpDias'), 10);
     if(!(dmax >= 0 && dmax <= 90)){ box.innerHTML = '<div class="msg err">El descuento máximo debe estar entre 0 y 90.</div>'; return; }
@@ -568,23 +576,32 @@ async function activarUser(id, activo){
 }
 
 // ───────────────────────────── Admin: pedidos ──────────────────────────
-const ESTADOS = { pendiente: 'Pendiente', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado' };
+// Seguimiento del pedido, paso a paso
+const ESTADOS = { pendiente: 'Recibido', facturado: 'Facturado', alistamiento: 'En alistamiento', empacado: 'Empacado', despachado: 'Despachado', entregado: 'Entregado', cancelado: 'Cancelado' };
+const PASOS_PEDIDO = ['pendiente', 'facturado', 'alistamiento', 'empacado', 'despachado', 'entregado'];
+function estadoTxt(o, s){ s = s || o.status; return s === 'despachado' && o.entrega === 'recoger' ? 'Listo para recoger' : ESTADOS[s] || s; }
 async function loadOrdersCounts(){
   const res = await Promise.all(Object.keys(ESTADOS).map(s =>
-    sb.from('orders').select('id', { count: 'exact', head: true }).eq('status', s)));
+    sb.from('orders').select('id', { count: 'exact', head: true }).eq('status', s)).concat([
+    sb.from('orders').select('id', { count: 'exact', head: true }).gt('total_novedad', 0).neq('status', 'cancelado')]));
   const counts = {};
   Object.keys(ESTADOS).forEach((s, i) => { counts[s] = res[i].count || 0; });
+  counts.novedades = res[res.length - 1].count || 0;
   state.ordersCounts = counts;
 }
 async function loadOrders(append){
   const from = append ? state.orders.length : 0;
   let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 29);
-  if(state.ordersFilter !== 'todos') q = q.eq('status', state.ordersFilter);
+  q = filtroPedidos(q);
   const [{ data, error }] = await Promise.all([q, loadOrdersCounts()]);
   if(error){ state.ordersError = friendlyError(error); }
   else { state.ordersError = null; state.orders = append ? state.orders.concat(data) : data; state.ordersMore = data.length === 30; }
   state.ordersLoaded = true;
   if(state.view === 'admin' && state.adminTab === 'orders') renderAdminPanel();
+}
+function filtroPedidos(q){
+  if(state.ordersFilter === 'novedades') return q.gt('total_novedad', 0).neq('status', 'cancelado');
+  return state.ordersFilter !== 'todos' ? q.eq('status', state.ordersFilter) : q;
 }
 function setOrdersFilter(f){ state.ordersFilter = f; state.ordersLoaded = false; renderAdminPanel(); loadOrders(false); }
 function orderVencido(o){
@@ -593,7 +610,7 @@ function orderVencido(o){
 function adminOrdersHtml(){
   const c = state.ordersCounts;
   const chip = (f, l) => `<button class="chip ${state.ordersFilter===f?'active':''}" onclick="setOrdersFilter('${f}')">${l}${f!=='todos' && c[f] != null ? ' (' + c[f] + ')' : ''}</button>`;
-  const head = `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">${chip('pendiente','Pendientes')}${chip('confirmado','Confirmados')}${chip('entregado','Entregados')}${chip('cancelado','Cancelados')}${chip('todos','Todos')}
+  const head = `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">${chip('pendiente','Recibidos')}${chip('facturado','Facturados')}${chip('alistamiento','En alistamiento')}${chip('empacado','Empacados')}${chip('despachado','Despachados')}${chip('entregado','Entregados')}${chip('cancelado','Cancelados')}${chip('novedades','⚠ Con novedades')}${chip('todos','Todos')}
     <button class="btn-outline btn-sm" style="margin-left:auto" onclick="exportOrders()">Exportar a Excel</button></div>`;
   if(!state.ordersLoaded) return head + '<div class="empty">Cargando pedidos…</div>';
   if(state.ordersError) return head + `<div class="empty">${esc(state.ordersError)}</div>`;
@@ -601,62 +618,104 @@ function adminOrdersHtml(){
   return head + state.orders.map(orderCardHtml).join('')
     + (state.ordersMore ? '<div class="more"><button class="btn-outline" onclick="loadOrders(true)">Ver más pedidos</button></div>' : '');
 }
+const SIGUIENTE = {
+  pendiente: ['facturado', 'Facturar (descuenta inventario)'], facturado: ['alistamiento', 'Pasar a alistamiento'],
+  alistamiento: ['empacado', 'Empacado – listo para despacho'], empacado: ['despachado', 'Despachar'], despachado: ['entregado', 'Marcar entregado'],
+};
+const MOTIVOS = { agotado: 'Agotado', existencias: 'Error en existencias', cliente: 'Cliente no lo quiso' };
+function fechaCorta(d){ return d ? new Date(d).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''; }
+function fechasPedido(o){ return { pendiente: o.created_at, facturado: o.facturado_at, alistamiento: o.alistamiento_at, empacado: o.empacado_at, despachado: o.despachado_at, entregado: o.delivered_at }; }
+function pasosHtml(o, fechas){
+  if(o.status === 'cancelado') return '';
+  const idx = PASOS_PEDIDO.indexOf(o.status);
+  return `<ol class="psteps">${PASOS_PEDIDO.map((s, k) => `<li class="${k < idx ? 'done' : k === idx ? 'done now' : ''}"><b>${esc(estadoTxt(o, s))}</b>${k <= idx && fechas[s] ? `<small>${esc(fechaCorta(fechas[s]))}</small>` : ''}</li>`).join('')}</ol>`;
+}
+function novedadTag(i){ return Number(i.novedad_qty) ? `<span class="nov-tag">⚠ No ${Number(i.novedad_qty) === 1 ? 'salió 1' : 'salieron ' + Number(i.novedad_qty)} · ${esc(MOTIVOS[i.novedad_motivo] || '')}</span>${i.novedad_nota ? ` <em class="nov-nota">${esc(i.novedad_nota)}</em>` : ''}` : ''; }
 function orderCardHtml(o){
   const items = (o.order_items || []).slice().sort((a,b) => a.id - b.id);
   const waCli = waLink(o.whatsapp, `Hola ${o.customer_name || ''}, te escribimos de ${storeName()} por tu pedido #${o.id}.`);
   const btn = (s, l, cls) => `<button class="${cls||'btn-outline'} btn-sm" onclick="changeOrderStatus(${o.id},'${s}')">${l}</button>`;
+  const idx = PASOS_PEDIDO.indexOf(o.status);
   let acts = '';
-  if(o.status === 'pendiente') acts = btn('confirmado', 'Confirmar (descuenta stock)', 'btn') + btn('entregado', 'Marcar entregado') + btn('cancelado', 'Cancelar');
-  else if(o.status === 'confirmado') acts = btn('entregado', 'Marcar entregado', 'btn') + btn('cancelado', 'Cancelar (devuelve stock)');
-  else if(o.status === 'entregado') acts = btn('cancelado', 'Anular (devuelve stock)');
-  else acts = btn('pendiente', 'Reabrir');
-  return `<div class="ocard st-${o.status}">
+  if(o.status === 'cancelado') acts = btn('pendiente', 'Reabrir como recibido');
+  else {
+    const sig = SIGUIENTE[o.status];
+    if(sig) acts += btn(sig[0], o.status === 'empacado' && o.entrega === 'recoger' ? 'Listo para recoger' : sig[1], 'btn');
+    if(o.status !== 'entregado') acts += `<button class="btn-outline btn-sm" onclick="openNovedad(${o.id})">⚠ Novedad</button>`;
+    if(idx >= 3) acts += `<button class="btn-outline btn-sm" onclick="openRotulo(${o.id})">🏷 Rótulo</button>`;
+    if(idx > 0) acts += btn(PASOS_PEDIDO[idx - 1], '← Paso anterior');
+    acts += btn('cancelado', o.stock_descontado ? 'Cancelar (devuelve inventario)' : 'Cancelar');
+  }
+  const nov = Number(o.total_novedad) > 0;
+  const hist = Array.isArray(o.historial) ? o.historial : [];
+  return `<div class="ocard st-${o.status}${nov ? ' con-nov' : ''}">
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
       <b>Pedido #${o.id} · ${esc(o.customer_name || 'Sin nombre')}</b>
-      <span class="row" style="gap:6px"><span class="st st-${o.status}">${ESTADOS[o.status] || o.status}</span>${orderVencido(o) ? '<span class="st st-vencido">Reserva vencida</span>' : ''}</span>
+      <span class="row" style="gap:6px">${nov ? '<span class="st st-nov">⚠ Novedad</span>' : ''}<span class="st st-${o.status}">${esc(estadoTxt(o))}</span>${orderVencido(o) ? '<span class="st st-vencido">Reserva vencida</span>' : ''}</span>
     </div>
+    ${pasosHtml(o, fechasPedido(o))}
     <div class="ometa">${new Date(o.created_at).toLocaleString('es-CO')}${o.nit_cc ? ' · NIT/CC ' + esc(o.nit_cc) : ''}${o.whatsapp ? ' · WhatsApp ' + esc(o.whatsapp) : ''}${o.user_email ? ' · ' + esc(o.user_email) : ''}</div>
-    <div class="ometa"><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? ' · Pago: ' + esc(o.medio_pago) : ''}</div>
+    <div class="ometa"><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? ' · Pago: ' + esc(o.medio_pago) : ''}${o.transportadora ? ' · Transportadora: <b>' + esc(o.transportadora) + '</b>' : ''}${o.factura_num ? ' · Factura ' + esc(o.factura_num) : ''}</div>
     ${o.nota ? `<div class="ometa">Nota: ${esc(o.nota)}</div>` : ''}
     ${o.vendedor_nombre ? `<div class="ometa">Vendedor: <b>${esc(o.vendedor_nombre)}</b> · ${plazoTexto(o.plazo_dias)}${Number(o.descuento) ? ` · Precio de catálogo ${fmt(o.subtotal_catalogo)} · Descuento −${fmt(o.descuento)}` : ''}</div>` : ''}
-    <ul class="olines">${items.map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}${Number(i.desc_pct) ? ` <em class="odsc">−${Number(i.desc_pct)}%</em>` : ''}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
+    <ul class="olines">${items.map(i => `<li class="${Number(i.novedad_qty) ? 'nov' : ''}"><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}${Number(i.desc_pct) ? ` <em class="odsc">−${Number(i.desc_pct)}%</em>` : ''} ${novedadTag(i)}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
+    ${nov ? `<div class="nov-tot"><span>Total del pedido ${fmt(o.total)}</span><span>No despachado −${fmt(o.total_novedad)}</span><b>Total despachado ${fmt(Number(o.total) - Number(o.total_novedad))}</b></div>` : ''}
+    ${hist.length ? `<details class="ohist"><summary>Historial (${hist.length})</summary><ul>${hist.slice().reverse().map(h => `<li><span>${esc(fechaCorta(h.at))}</span> <b>${esc(h.e === 'novedad' ? 'Novedad' : estadoTxt(o, h.e))}</b>${h.txt ? ' · ' + esc(h.txt) : ''}${h.por ? ` <em>· ${esc(h.por)}</em>` : ''}</li>`).join('')}</ul></details>` : ''}
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-      <b class="ototal">Total ${fmt(o.total)}</b>${o.vendedor_nombre ? `<button class="btn-outline btn-sm" onclick='openTotalizador(orderToTot(${o.id}))'>Totalizador</button>` : ''}${isAdmin() && o.status !== 'cancelado' ? `<button class="btn-outline btn-sm" onclick="openCambiarVendedor(${o.id})">${o.vendedor_nombre ? 'Cambiar vendedor' : 'Asignar vendedor'}</button>` : ''}
+      <b class="ototal">${nov ? 'Despachado ' + fmt(Number(o.total) - Number(o.total_novedad)) : 'Total ' + fmt(o.total)}</b>${o.vendedor_nombre ? `<button class="btn-outline btn-sm" onclick='openTotalizador(orderToTot(${o.id}))'>Totalizador</button>` : ''}${isAdmin() && o.status !== 'cancelado' ? `<button class="btn-outline btn-sm" onclick="openCambiarVendedor(${o.id})">${o.vendedor_nombre ? 'Cambiar vendedor' : 'Asignar vendedor'}</button>` : ''}
       <span class="row" style="flex-wrap:wrap;gap:6px">${acts}${waCli ? `<a class="btn-outline btn-sm" href="${waCli}" target="_blank" rel="noopener">WhatsApp al cliente</a>` : ''}</span>
     </div></div>`;
 }
 // Pedido del panel → formato del totalizador
 function orderToTot(id){
   const o = state.orders.find(x => x.id === id) || {};
+  return orderToTotNov(orderToTotBase(o), o);
+}
+function orderToTotBase(o){
   return { id: o.id, created_at: o.created_at, name: o.customer_name, nit_cc: o.nit_cc, whatsapp: o.whatsapp, ciudad: o.ciudad,
     entrega: o.entrega, direccion: o.direccion, medio_pago: o.medio_pago, nota: o.nota, total: o.total, vendedor: o.vendedor_nombre, plazo_dias: o.plazo_dias,
     subtotal_catalogo: o.subtotal_catalogo, descuento: o.descuento,
     items: (o.order_items || []).slice().sort((a, b) => a.id - b.id).map(i => ({ code: i.code, name: i.name, qty: i.qty, price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct })) };
 }
+// Con novedades el totalizador muestra lo que realmente se despachó y aparte lo que no salió
+function orderToTotNov(t, o){
+  const its = (o.order_items || []).slice().sort((a, b) => a.id - b.id);
+  if(!its.some(i => Number(i.novedad_qty))) return t;
+  t.novedades = its.filter(i => Number(i.novedad_qty)).map(i => ({ code: i.code, name: i.name, qty: Number(i.novedad_qty), motivo: MOTIVOS[i.novedad_motivo] || '', nota: i.novedad_nota, sub: Number(i.novedad_qty) * Number(i.price) }));
+  t.items = its.map(i => ({ code: i.code, name: i.name, qty: i.qty - Number(i.novedad_qty), price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct })).filter(i => i.qty > 0);
+  t.total = t.items.reduce((s, i) => s + i.qty * Number(i.price), 0);
+  t.subtotal_catalogo = t.items.reduce((s, i) => s + i.qty * Number(i.precio_catalogo != null ? i.precio_catalogo : i.price), 0);
+  t.descuento = t.subtotal_catalogo - t.total; t.total_pedido = Number(o.total);
+  return t;
+}
 async function changeOrderStatus(id, status){
-  const msgs = { cancelado: '¿Cancelar este pedido? Si ya había descontado stock, se devuelve.', pendiente: '¿Reabrir este pedido como pendiente?' };
+  const o = state.orders.find(x => x.id === id) || {};
+  const atras = PASOS_PEDIDO.indexOf(status) >= 0 && PASOS_PEDIDO.indexOf(status) < PASOS_PEDIDO.indexOf(o.status);
+  const msgs = { cancelado: '¿Cancelar este pedido?' + (o.stock_descontado ? ' Lo descontado vuelve al inventario.' : '') };
+  if(atras) msgs[status] = `¿Devolver el pedido a "${estadoTxt(o, status)}"?` + (status === 'pendiente' && o.stock_descontado ? ' Lo descontado vuelve al inventario.' : '');
+  if(o.status === 'cancelado') msgs[status] = '¿Reabrir este pedido como recibido?';
   if(msgs[status] && !confirm(msgs[status])) return;
   const { error } = await sb.rpc('set_order_status', { p_id: id, p_status: status });
   if(error){ alert(friendlyError(error)); return; }
-  showToast('Pedido #' + id + ': ' + ESTADOS[status]);
+  showToast('Pedido #' + id + ': ' + estadoTxt(o, status));
   await loadOrders(false);
   loadAdminProducts();
 }
 async function exportOrders(){
-  const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Forma de pago (vendedor)', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal']];
+  const rows = [['Pedido', 'Fecha', 'Estado', 'Vendedor', 'Forma de pago (vendedor)', 'Cliente', 'NIT/CC', 'WhatsApp', 'Correo', 'Entrega', 'Dirección', 'Ciudad', 'Pago', 'Nota', 'Código', 'Producto', 'Cantidad', 'No despachado', 'Motivo novedad', 'Precio catálogo', '% Desc.', 'Precio unitario', 'Subtotal', 'Subtotal despachado', 'Transportadora', 'Factura']];
   for(let from = 0; from < 5000; from += 500){
     let q = sb.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + 499);
-    if(state.ordersFilter !== 'todos') q = q.eq('status', state.ordersFilter);
+    q = filtroPedidos(q);
     const { data, error } = await q;
     if(error){ alert(friendlyError(error)); return; }
     data.forEach(o => (o.order_items || []).sort((a,b) => a.id - b.id).forEach(i => rows.push([
-      o.id, new Date(o.created_at).toLocaleString('es-CO'), ESTADOS[o.status] || o.status, o.vendedor_nombre || '', o.vendedor_nombre ? plazoTexto(o.plazo_dias) : '', o.customer_name || '', o.nit_cc || '',
+      o.id, new Date(o.created_at).toLocaleString('es-CO'), estadoTxt(o), o.vendedor_nombre || '', o.vendedor_nombre ? plazoTexto(o.plazo_dias) : '', o.customer_name || '', o.nit_cc || '',
       o.whatsapp || '', o.user_email || '', ENTREGAS[o.entrega] || '', o.direccion || '', o.ciudad || '', o.medio_pago || '', o.nota || '',
-      i.code || '', i.name, i.qty, Number(i.precio_catalogo != null ? i.precio_catalogo : i.price), Number(i.desc_pct) || 0, Number(i.price), i.qty * Number(i.price)])));
+      i.code || '', i.name, i.qty, Number(i.novedad_qty) || 0, MOTIVOS[i.novedad_motivo] || '', Number(i.precio_catalogo != null ? i.precio_catalogo : i.price), Number(i.desc_pct) || 0, Number(i.price), i.qty * Number(i.price), (i.qty - (Number(i.novedad_qty) || 0)) * Number(i.price), o.transportadora || '', o.factura_num || ''])));
     if(data.length < 500) break;
   }
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [6, 18, 11, 22, 14, 13, 22, 16, 24, 12, 12, 20, 12, 40, 9, 13, 12].map(w => ({ wch: w }));
+  ws['!cols'] = [8, 18, 16, 22, 16, 26, 14, 14, 24, 18, 30, 16, 14, 24, 12, 40, 9, 13, 20, 13, 8, 13, 13, 16, 16, 12].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pedidos');
   XLSX.writeFile(wb, `pedidos-${state.ordersFilter}-${new Date().toISOString().slice(0,10)}.xlsx`);
@@ -1631,7 +1690,6 @@ function openMyOrders(){
     : '<div class="empty">Aún no has hecho pedidos desde este dispositivo.</div>';
   openModal('myOrdersModal');
 }
-const PASOS = ['pendiente', 'confirmado', 'entregado'];
 async function openOrderStatus(token){
   if(!token) return;
   closeModal('receiptModal');
@@ -1643,18 +1701,19 @@ async function openOrderStatus(token){
   try{ const { data, error } = await sb.rpc('get_order', { p_token: token }); if(error) throw error; o = data; }
   catch(e){ body.innerHTML = `<div class="empty">${esc(friendlyError(e))}</div>`; return; }
   if(!o){ body.innerHTML = '<div class="empty">No encontramos ese pedido. Revisa el enlace.</div>'; return; }
-  const idx = PASOS.indexOf(o.status);
+  const idx = PASOS_PEDIDO.indexOf(o.status), fechas = o.fechas || {};
   const steps = o.status === 'cancelado'
     ? '<div class="msg err">Este pedido fue cancelado. Si tienes dudas, escríbenos por WhatsApp.</div>'
-    : `<ol class="osteps">${PASOS.map((s, i) => `<li class="${i <= idx ? 'done' : ''}">${ESTADOS[s]}</li>`).join('')}</ol>`;
+    : `<ol class="osteps">${PASOS_PEDIDO.map((s, i) => `<li class="${i <= idx ? 'done' : ''}">${esc(estadoTxt(o, s))}${i <= idx && fechas[s] ? `<small>${esc(fechaCorta(fechas[s]))}</small>` : ''}</li>`).join('')}</ol>`;
+  const nov = Number(o.total_novedad) > 0;
   const wa = waLink(state.settings.whatsapp, orderWaText({ ...o, token }));
   body.innerHTML = `<h2>Pedido #${o.id}</h2>
     <p class="note">${new Date(o.created_at).toLocaleString('es-CO')} · ${esc(o.name || '')}</p>
     ${steps}
     ${o.status === 'pendiente' ? `<p class="note">Apartamos tus productos hasta el ${new Date(o.vence).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}. Te escribimos por WhatsApp para confirmar.</p>` : ''}
-    <ul class="olines">${(o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
-    <div class="total-row"><b>Total</b><b>${fmt(o.total)}</b></div>
-    <div class="ometa"><b>Entrega:</b> ${esc(entregaTexto(o))}${o.medio_pago ? ` · <b>Pago:</b> ${esc(o.medio_pago)}` : ''}</div>
+    <ul class="olines">${(o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''} ${novedadTag(i)}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
+    ${nov ? `<div class="nov-tot"><span>Total del pedido ${fmt(o.total)}</span><span>No despachado −${fmt(o.total_novedad)}</span></div><div class="total-row"><b>Total despachado</b><b>${fmt(Number(o.total) - Number(o.total_novedad))}</b></div>` : `<div class="total-row"><b>Total</b><b>${fmt(o.total)}</b></div>`}
+    <div class="ometa"><b>Entrega:</b> ${esc(entregaTexto(o))}${o.medio_pago ? ` · <b>Pago:</b> ${esc(o.medio_pago)}` : ''}${o.transportadora && ['despachado', 'entregado'].includes(o.status) ? ` · <b>Transportadora:</b> ${esc(o.transportadora)}` : ''}</div>
     ${o.status === 'pendiente' ? payBoxHtml() : ''}
     ${wa ? `<a class="btn btn-wa" style="width:100%;margin-top:14px" href="${wa}" target="_blank" rel="noopener">Escribir a la tienda por WhatsApp</a>` : ''}`;
 }
@@ -1985,7 +2044,7 @@ function totRows(o){
   });
 }
 function totDoc(o, fmtType){
-  const rows = totRows(o), due = totDue(o);
+  const rows = totRows(o), due = totDue(o), novs = o.novedades || [];
   const cat = o.subtotal_catalogo != null ? Number(o.subtotal_catalogo) : rows.reduce((s, r) => s + r.pc * r.qty, 0);
   const dsc = o.descuento != null ? Number(o.descuento) : cat - Number(o.total);
   const fecha = new Date(o.created_at).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
@@ -2001,6 +2060,7 @@ function totDoc(o, fmtType){
       <hr><div class="ln"><span>Precio de catálogo</span><span>${fmt(cat)}</span></div>
       <div class="ln"><span>Descuento</span><span>${dsc ? '−' + fmt(dsc) : fmt(0)}</span></div>
       <div class="ln tot"><span>TOTAL</span><span>${fmt(o.total)}</span></div>
+      ${novs.length ? `<hr><p class="c"><b>NOVEDADES – NO DESPACHADO</b></p>${novs.map(n => `<div class="it"><b>${esc(n.name)}</b><div class="ln"><span>${n.qty} und · ${esc(n.motivo)}</span><span>${fmt(n.sub)}</span></div>${n.nota ? `<div class="mut">${esc(n.nota)}</div>` : ''}</div>`).join('')}<div class="ln mut"><span>Pedido original</span><span>${fmt(o.total_pedido)}</span></div>` : ''}
       <hr>${pie}<p class="c mut">${esc(entregaTexto(o))}${o.medio_pago ? ' · ' + esc(o.medio_pago) : ''}</p>${o.nota ? `<p class="mut">Nota: ${esc(o.nota)}</p>` : ''}</div>`;
   }
   return `<div class="dc"><div class="hd"><img src="logo-jk2m.png" alt=""><div><h1>Pedido #${o.id}</h1><p>${esc(fecha)}</p></div></div>
@@ -2010,6 +2070,9 @@ function totDoc(o, fmtType){
       <div><small>Entrega</small><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? `<span>Pago: ${esc(o.medio_pago)}</span>` : ''}</div></div>
     <table><thead><tr><th>Código</th><th>Producto</th><th class="n">Cant.</th><th class="n">Precio catálogo</th><th class="n">Desc.</th><th class="n">Precio con desc.</th><th class="n">Subtotal</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="cd">${esc(r.code)}</td><td>${esc(r.name)}</td><td class="n">${r.qty}</td><td class="n">${fmt(r.pc)}</td><td class="n">${r.d ? r.d + '%' : '—'}</td><td class="n">${fmt(r.net)}</td><td class="n b">${fmt(r.sub)}</td></tr>`).join('')}</tbody></table>
+    ${novs.length ? `<div class="nv"><h3>Novedades – no despachado</h3><table><thead><tr><th>Código</th><th>Producto</th><th class="n">Cant.</th><th>Motivo</th><th class="n">Valor</th></tr></thead>
+      <tbody>${novs.map(n => `<tr><td class="cd">${esc(n.code || '')}</td><td>${esc(n.name)}${n.nota ? `<br><small>${esc(n.nota)}</small>` : ''}</td><td class="n">${n.qty}</td><td>${esc(n.motivo)}</td><td class="n">${fmt(n.sub)}</td></tr>`).join('')}</tbody></table>
+      <p>Pedido original ${fmt(o.total_pedido)} · No despachado −${fmt(novs.reduce((a, n) => a + n.sub, 0))} · <b>Despachado ${fmt(o.total)}</b></p></div>` : ''}
     <div class="tt"><div><span>Total a precio de catálogo</span><b>${fmt(cat)}</b></div><div><span>Descuento</span><b>${dsc ? '−' + fmt(dsc) : fmt(0)}</b></div><div class="big"><span>Total a pagar</span><b>${fmt(o.total)}</b></div></div>
     ${pie}${o.nota ? `<p class="nt">Nota: ${esc(o.nota)}</p>` : ''}<p class="ft">${esc(storeName())} · Gracias por su compra</p></div>`;
 }
@@ -2021,7 +2084,8 @@ const TOT_CSS = {
     table{width:100%;border-collapse:collapse;font-size:12px}th{background:#1B2026;color:#fff;text-align:left;padding:7px 6px;font-weight:600}td{padding:6px;border-bottom:1px solid #ddd;vertical-align:top}
     .n{text-align:right;white-space:nowrap}.b{font-weight:700}.cd{font-family:monospace;font-size:11px;white-space:nowrap}tbody tr:nth-child(even) td{background:#f6f7f8}
     .tt{margin:12px 0 0 auto;width:300px;font-size:14px}.tt div{display:flex;justify-content:space-between;padding:4px 0}.tt .big{border-top:2px solid #14181D;margin-top:4px;padding-top:8px;font-size:18px}
-    .pp{background:#F3FFE0;border:1px solid #84D900;border-radius:6px;padding:8px 10px;font-size:13px;margin-top:14px}.nt{font-size:13px}.ft{text-align:center;color:#777;font-size:11px;margin-top:20px}`,
+    .pp{background:#F3FFE0;border:1px solid #84D900;border-radius:6px;padding:8px 10px;font-size:13px;margin-top:14px}.nt{font-size:13px}
+    .nv{margin-top:14px;border:1px solid #F0A020;border-radius:6px;padding:8px 10px;background:#FFF8EA}.nv h3{margin:0 0 6px;font-size:13px;color:#A15C00;text-transform:uppercase;letter-spacing:.04em}.nv th{background:#A15C00}.nv td{background:#fff!important}.nv p{margin:6px 0 0;font-size:12px}.ft{text-align:center;color:#777;font-size:11px;margin-top:20px}`,
   tirilla: `@page{size:80mm auto;margin:3mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;width:74mm;font-size:11px}
     .tk img{display:block;margin:0 auto 4px;height:34px;filter:grayscale(1) brightness(0)}.tk h1{text-align:center;font-size:14px;margin:0 0 2px}.tk p{margin:2px 0}.c{text-align:center}
     hr{border:0;border-top:1px dashed #000;margin:6px 0}.it{margin:0 0 5px}.it b{display:block;font-size:11px}.it small{font-family:monospace;font-size:10px}
@@ -2049,6 +2113,7 @@ function totWaText(o){
   rows.forEach(r => l.push(`${r.qty} × ${r.name}${r.code ? ' (' + r.code + ')' : ''}`, r.d ? `   ${fmt(r.pc)} −${r.d}% = ${fmt(r.net)} c/u → ${fmt(r.sub)}` : `   ${fmt(r.pc)} c/u → ${fmt(r.sub)}`));
   const cat = o.subtotal_catalogo != null ? Number(o.subtotal_catalogo) : rows.reduce((s, r) => s + r.pc * r.qty, 0);
   l.push('', `Precio de catálogo: ${fmt(cat)}`, `Descuento: ${fmt(cat - Number(o.total))}`, `*Total a pagar: ${fmt(o.total)}*`);
+  if(o.novedades && o.novedades.length){ l.push('', '*Novedades – no despachado:*'); o.novedades.forEach(n => l.push(`${n.qty} × ${n.name} (${n.motivo})`)); l.push(`Pedido original: ${fmt(o.total_pedido)}`); }
   if(due) l.push('', `${due.pct}% adicional si paga antes del ${due.fecha}.`);
   l.push('', `Forma de pago: ${plazoTexto(o.plazo_dias)}${plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''}`);
   if(o.vendedor) l.push(`Vendedor: ${o.vendedor}`);
@@ -2383,6 +2448,130 @@ async function shareReceipt(){
 function fitText(ctx, t, maxW){
   while(t.length > 1 && ctx.measureText(t).width > maxW) t = t.slice(0, -2).trimEnd() + '…';
   return t;
+}
+
+// ───────────────────────────── Novedades del pedido ────────────────────
+// Lo que no salió y por qué: agotado, error en existencias o cliente no lo quiso
+let novOrder = null;
+function openNovedad(id){
+  const o = state.orders.find(x => x.id === id); if(!o) return;
+  novOrder = id;
+  const items = (o.order_items || []).slice().sort((a, b) => a.id - b.id);
+  document.getElementById('novTitle').textContent = `Novedades del pedido #${id}`;
+  document.getElementById('novMsg').innerHTML = '';
+  document.getElementById('novList').innerHTML = items.map(i => `<div class="nov-row" data-id="${i.id}" data-qty="${i.qty}">
+      <div class="nov-name"><b>${esc(i.name)}</b><small>${i.code ? esc(i.code) + ' · ' : ''}Pedidas: ${i.qty}</small></div>
+      <div class="nov-fields">
+        <label>No salieron<input type="number" min="0" max="${i.qty}" inputmode="numeric" class="nv-q" value="${Number(i.novedad_qty) || 0}" oninput="novFila(this)"></label>
+        <label>Motivo<select class="nv-m"><option value="">Elegir…</option>${Object.entries(MOTIVOS).map(([k, l]) => `<option value="${k}" ${i.novedad_motivo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="nv-nota-l">Nota (opcional)<input class="nv-n" maxlength="200" value="${esc(i.novedad_nota || '')}" placeholder="Ej: se ofreció otra referencia"></label>
+      </div></div>`).join('');
+  document.querySelectorAll('#novList .nv-q').forEach(novFila);
+  openModal('novModal');
+}
+function novFila(inp){ const r = inp.closest('.nov-row'); r.classList.toggle('activa', Number(inp.value) > 0); }
+async function guardarNovedad(){
+  const o = state.orders.find(x => x.id === novOrder); if(!o) return;
+  const msg = document.getElementById('novMsg');
+  const err = t => msg.innerHTML = `<div class="msg err">${esc(t)}</div>`;
+  const cambios = [];
+  for(const r of document.querySelectorAll('#novList .nov-row')){
+    const it = o.order_items.find(i => i.id === Number(r.dataset.id));
+    const q = parseInt(r.querySelector('.nv-q').value, 10) || 0, m = r.querySelector('.nv-m').value, n = r.querySelector('.nv-n').value.trim();
+    if(q < 0 || q > Number(r.dataset.qty)) return err(`«${it.name}»: no pueden faltar más de ${r.dataset.qty}.`);
+    if(q > 0 && !m) return err(`«${it.name}»: elija el motivo.`);
+    if(q !== (Number(it.novedad_qty) || 0) || (q > 0 && (m !== (it.novedad_motivo || '') || n !== (it.novedad_nota || '')))) cambios.push({ id: it.id, q, m: q ? m : null, n: q ? n : null });
+  }
+  if(!cambios.length){ closeModal('novModal'); return; }
+  const btn = document.getElementById('novBtn'); btn.disabled = true;
+  for(const c of cambios){
+    let r; try{ r = await sb.rpc('set_order_novedad', { p_item: c.id, p_qty: c.q, p_motivo: c.m, p_nota: c.n }); }catch(e){ r = { error: e }; }
+    if(r.error){ btn.disabled = false; return err(friendlyError(r.error)); }
+  }
+  btn.disabled = false;
+  closeModal('novModal');
+  showToast(`Pedido #${novOrder}: novedad guardada`);
+  await loadOrders(false);
+  loadAdminProducts();
+}
+
+// ───────────────────────────── Rótulo de envío ─────────────────────────
+let rotOrder = null;
+const TRANSP_KEY = 'jk2m_transportadoras';
+function openRotulo(id){
+  const o = state.orders.find(x => x.id === id); if(!o) return;
+  rotOrder = id;
+  const usadas = lsGet(TRANSP_KEY, []);
+  document.getElementById('rotTitle').textContent = `Rótulo de envío · pedido #${id}`;
+  document.getElementById('rotTransList').innerHTML = [...new Set([...(Array.isArray(usadas) ? usadas : []), 'EXPRECAR', 'SERVIENTREGA', 'COORDINADORA', 'INTERRAPIDISIMO', 'ENVIA', 'TCC'])].map(t => `<option value="${esc(t)}">`).join('');
+  document.getElementById('rotTrans').value = o.transportadora || '';
+  document.getElementById('rotFact').value = o.factura_num || '';
+  document.getElementById('rotPaq').value = o.paquetes || 1;
+  document.getElementById('rotObs').value = o.obs_envio || '';
+  document.getElementById('rotMsg').innerHTML = '';
+  openModal('rotModal');
+  rotPreview();
+}
+function rotDatos(){
+  const o = state.orders.find(x => x.id === rotOrder) || {};
+  const g = id => document.getElementById(id).value.trim();
+  return { o, trans: g('rotTrans').toUpperCase(), fact: g('rotFact').toUpperCase(), paq: Math.min(50, Math.max(1, parseInt(g('rotPaq'), 10) || 1)), obs: g('rotObs').toUpperCase() };
+}
+function rotuloHtml(d, n){
+  const o = d.o, e = state.settings.envia || {}, U = t => esc(String(t || '').toUpperCase());
+  const hoy = new Date().toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return `<div class="rt">
+    <div class="rt-logos"><img src="logo-jk2m.png" alt="JK2M"><img src="logo-tiger.png" alt="Tiger Motorcycle"></div>
+    <div class="rt-band"><span>GUÍA DE ENVÍO${e.sede ? ' · ' + U(e.sede) : ''}</span><span class="f"><b>FECHA</b><span>${hoy}</span></span></div>
+    <table>
+      <tr class="paq"><th>PAQUETE</th><td class="big">${n}/${d.paq}</td></tr>
+      <tr><th>TRANSPORTADORA</th><td>${U(d.trans) || '&nbsp;'}</td></tr>
+      <tr><th>DESTINATARIO</th><td class="dest">${U(o.customer_name)}</td></tr>
+      <tr><th>CÉDULA / NIT</th><td class="split"><div><span>${U(o.nit_cc)}</span><b>TELÉFONO</b><span>${U(o.whatsapp)}</span></div></td></tr>
+      <tr><th>CIUDAD / DEPTO.</th><td>${U(o.ciudad)}</td></tr>
+      <tr><th>DIRECCIÓN</th><td>${U(o.direccion)}</td></tr>
+      <tr><th>ENVÍA</th><td class="env">${U(e.nombre)}<br>NIT: ${U(e.nit)}${e.tel ? ' &nbsp; TELF: ' + U(e.tel) : ''}<br>${U(e.dir)}</td></tr>
+      <tr><th>DOCUMENTO SOPORTE</th><td class="split"><div><span>FACTURA</span><b>NÚMERO</b><span>${U(d.fact) || '&nbsp;'}</span></div></td></tr>
+      <tr><th>OBSERVACIONES</th><td>${U(d.obs) || '&nbsp;'}</td></tr>
+    </table>
+    <div class="rt-foot">${U(storeName())} &nbsp;|&nbsp; TIGER MOTORCYCLE</div>
+  </div>`;
+}
+const ROT_CSS = `@page{size:letter;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
+  .rt{width:190mm;border:2px solid #111;margin:0 auto 5mm;page-break-inside:avoid;break-inside:avoid}.rt:nth-of-type(2n){page-break-after:always;break-after:page}
+  .rt-logos{display:flex;justify-content:space-around;align-items:center;padding:4px 10px;height:22mm}.rt-logos img{max-height:19mm;max-width:75mm;object-fit:contain}
+  .rt-band{display:flex;justify-content:space-between;align-items:stretch;background:#111;color:#fff;font-weight:700;font-size:14px}
+  .rt-band>span{padding:6px 10px;display:flex;align-items:center}.rt-band .f{background:#fff;color:#111;gap:24px;border:1px solid #111}
+  table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #111;padding:5px 8px;vertical-align:middle}
+  th{width:36mm;background:#e9ebee;text-align:center;font-size:12px}td{text-align:center;font-weight:600}
+  tr.paq th{background:#C8F000;font-size:15px}tr.paq td.big{font-size:34px;font-weight:800;text-align:right;padding-right:16mm}
+  td.dest{font-size:28px;font-weight:800;letter-spacing:.02em}td.env{font-size:11px;line-height:1.35}
+  td.split{padding:0}td.split div{display:flex;justify-content:space-between;align-items:stretch}td.split span{flex:1;padding:5px 8px}td.split b{background:#e9ebee;padding:5px 10px;font-size:12px;border-left:1px solid #111;border-right:1px solid #111;display:flex;align-items:center}
+  .rt-foot{background:#111;color:#fff;text-align:center;font-weight:700;padding:5px;font-size:13px;letter-spacing:.04em}`;
+function rotuloDoc(d, solo){
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rótulo pedido ${d.o.id}</title><base href="${location.href.replace(/[#?].*$/, '')}"><style>${ROT_CSS}</style></head><body>${Array.from({ length: solo ? 1 : d.paq }, (_, k) => rotuloHtml(d, k + 1)).join('')}</body></html>`;
+}
+function rotPreview(){
+  const d = rotDatos(), fr = document.getElementById('rotPreview');
+  const ANCHO = 760, w = fr.clientWidth || ANCHO, z = Math.min(1, Math.max(.35, (w - 2) / ANCHO));
+  fr.onload = () => { try{ fr.style.height = Math.ceil(fr.contentDocument.documentElement.getBoundingClientRect().height + 4) + 'px'; }catch(e){} };
+  fr.srcdoc = rotuloDoc(d, true).replace('</style>', `body{padding:6px;background:#fff}html{zoom:${z.toFixed(3)}}.rt{margin:0}</style>`);
+}
+async function imprimirRotulo(){
+  const d = rotDatos(), msg = document.getElementById('rotMsg');
+  if(!d.trans) return msg.innerHTML = '<div class="msg err">Escriba la transportadora.</div>';
+  const btn = document.getElementById('rotBtn'); btn.disabled = true;
+  let r; try{ r = await sb.rpc('set_order_envio', { p_id: d.o.id, p_transportadora: d.trans, p_factura: d.fact, p_paquetes: d.paq, p_obs: d.obs }); }catch(e){ r = { error: e }; }
+  btn.disabled = false;
+  if(r.error) return msg.innerHTML = `<div class="msg err">${esc(friendlyError(r.error))}</div>`;
+  Object.assign(d.o, { transportadora: d.trans, factura_num: d.fact, paquetes: d.paq, obs_envio: d.obs });
+  lsSet(TRANSP_KEY, [d.trans, ...(lsGet(TRANSP_KEY, []) || []).filter(t => t !== d.trans)].slice(0, 12));
+  let fr = document.getElementById('rotFrame'); if(fr) fr.remove();
+  fr = document.createElement('iframe'); fr.id = 'rotFrame'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  document.body.appendChild(fr);
+  fr.onload = () => setTimeout(() => { try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){} }, 400);
+  fr.srcdoc = rotuloDoc(d);
+  if(state.view === 'admin' && state.adminTab === 'orders') renderAdminPanel();
 }
 // ───────────────────────────── Arranque ────────────────────────────────
 // Pantalla de carga: se muestra al menos 1,2 s (para que no parpadee) y se quita

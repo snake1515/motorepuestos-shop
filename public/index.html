@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213n">
+<link rel="stylesheet" href="styles.css?v=20261213o">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -236,6 +236,30 @@
   <iframe id="totPreview" class="tot-prev" title="Vista previa del totalizador"></iframe>
 </div></div>
 
+<div class="modal-bg" id="novModal"><div class="modal" style="max-width:640px">
+  <button class="close-x" onclick="closeModal('novModal')" aria-label="Cerrar">✕</button>
+  <h2 id="novTitle">Novedades del pedido</h2>
+  <p class="note">Marque cuántas unidades <b>no salieron</b> y por qué. Agotado o error en existencias corrige el inventario; si el cliente no lo quiso, las unidades vuelven al inventario.</p>
+  <div id="novList"></div>
+  <div id="novMsg"></div>
+  <button class="btn" style="width:100%" id="novBtn" onclick="guardarNovedad()">Guardar novedades</button>
+</div></div>
+
+<div class="modal-bg" id="rotModal"><div class="modal" style="max-width:820px">
+  <button class="close-x" onclick="closeModal('rotModal')" aria-label="Cerrar">✕</button>
+  <h2 id="rotTitle">Rótulo de envío</h2>
+  <div class="row rot-fields" style="gap:10px;flex-wrap:wrap">
+    <div class="field" style="flex:2;min-width:180px"><label for="rotTrans">Transportadora</label><input id="rotTrans" list="rotTransList" oninput="rotPreview()" autocomplete="off" placeholder="Ej: EXPRECAR"><datalist id="rotTransList"></datalist></div>
+    <div class="field" style="flex:1;min-width:120px"><label for="rotFact">N.º de factura</label><input id="rotFact" oninput="rotPreview()" placeholder="Ej: TR2610"></div>
+    <div class="field" style="flex:0 0 110px"><label for="rotPaq">Paquetes</label><input id="rotPaq" type="number" min="1" max="50" inputmode="numeric" oninput="rotPreview()"></div>
+  </div>
+  <div class="field"><label for="rotObs">Observaciones</label><input id="rotObs" maxlength="120" oninput="rotPreview()" placeholder="Ej: ALMACÉN LUVER MOTOS"></div>
+  <iframe id="rotPreview" class="tot-prev" style="min-height:300px" title="Vista del rótulo"></iframe>
+  <div id="rotMsg"></div>
+  <button class="btn" style="width:100%;margin-top:10px" id="rotBtn" onclick="imprimirRotulo()">🖨 Imprimir rótulo</button>
+  <p class="note" style="margin-top:6px">Imprime un rótulo por paquete (1/3, 2/3, 3/3), dos por hoja carta. Los datos quedan guardados en el pedido.</p>
+</div></div>
+
 <div class="modal-bg" id="cuentaModal"><div class="modal" style="max-width:460px">
   <button class="close-x" onclick="closeModal('cuentaModal')" aria-label="Cerrar">✕</button>
   <h2 id="mcTitle">Mi cuenta</h2>
@@ -324,7 +348,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213n"></script>
-<script src="app.js?v=20261213n"></script>
+<script src="config.js?v=20261213o"></script>
+<script src="app.js?v=20261213o"></script>
 </body>
 </html>
