@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261213o">
+<link rel="stylesheet" href="styles.css?v=20261214b">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -253,11 +253,12 @@
     <div class="field" style="flex:1;min-width:120px"><label for="rotFact">N.º de factura</label><input id="rotFact" oninput="rotPreview()" placeholder="Ej: TR2610"></div>
     <div class="field" style="flex:0 0 110px"><label for="rotPaq">Paquetes</label><input id="rotPaq" type="number" min="1" max="50" inputmode="numeric" oninput="rotPreview()"></div>
   </div>
+  <div class="field"><label for="rotFmt">Impresión</label><select id="rotFmt" onchange="rotPreview()"><option value="carta4">Hoja carta · 4 guías por hoja</option><option value="media2">Media carta · 2 guías por hoja</option></select></div>
   <div class="field"><label for="rotObs">Observaciones</label><input id="rotObs" maxlength="120" oninput="rotPreview()" placeholder="Ej: ALMACÉN LUVER MOTOS"></div>
   <iframe id="rotPreview" class="tot-prev" style="min-height:300px" title="Vista del rótulo"></iframe>
   <div id="rotMsg"></div>
   <button class="btn" style="width:100%;margin-top:10px" id="rotBtn" onclick="imprimirRotulo()">🖨 Imprimir rótulo</button>
-  <p class="note" style="margin-top:6px">Imprime un rótulo por paquete (1/3, 2/3, 3/3), dos por hoja carta. Los datos quedan guardados en el pedido.</p>
+  <p class="note" style="margin-top:6px">Imprime una guía por paquete (1/3, 2/3, 3/3): 4 por hoja carta o 2 por media carta. En la ventana de impresión elija el mismo tamaño de papel. Los datos quedan guardados en el pedido.</p>
 </div></div>
 
 <div class="modal-bg" id="cuentaModal"><div class="modal" style="max-width:460px">
@@ -302,11 +303,11 @@
 <div class="modal-bg" id="vendedoresModal"><div class="modal wide">
   <button class="close-x" onclick="closeModal('vendedoresModal')" aria-label="Cerrar">✕</button>
   <h2>Vendedores</h2>
-  <p class="note">El vendedor entra en «Ingresar» con su <b>cédula</b> y la clave: ve precios de catálogo y registra pedidos. El usuario de <b>mostrador</b> entra con su usuario (ej. tiger): solo consulta, con el precio de catálogo + 30 %.</p>
+  <p class="note">El vendedor entra en «Ingresar» con su <b>cédula</b> y la clave: ve precios de catálogo y registra pedidos. El usuario de <b>mostrador</b> entra con su usuario (ej. tiger): solo consulta, con el precio de catálogo ÷ 0,7 (al descontarle 30 % vuelve al de catálogo).</p>
   <div id="vaMsg"></div>
   <div class="cfg-box"><h3>Nuevo usuario</h3>
     <div class="vd-grid">
-      <div class="field"><label for="vaTipo">Tipo de usuario</label><select id="vaTipo" onchange="vaTipoChange()"><option value="vendedor">Vendedor (toma pedidos)</option><option value="admin">Administrador (acceso total)</option><option value="mostrador">Mostrador (solo consulta, precio +30 %)</option></select></div>
+      <div class="field"><label for="vaTipo">Tipo de usuario</label><select id="vaTipo" onchange="vaTipoChange()"><option value="vendedor">Vendedor (toma pedidos)</option><option value="admin">Administrador (acceso total)</option><option value="mostrador">Mostrador (solo consulta, precio ÷ 0,7)</option></select></div>
       <div class="field"><label for="vaCed" id="vaCedLbl">Cédula</label><input id="vaCed" inputmode="numeric" autocomplete="off"></div>
       <div class="field"><label for="vaNom">Nombre</label><input id="vaNom" autocomplete="off"></div>
       <div class="field"><label for="vaClave">Clave (mínimo 6)</label><input id="vaClave" type="text" autocomplete="off"></div>
@@ -348,7 +349,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261213o"></script>
-<script src="app.js?v=20261213o"></script>
+<script src="config.js?v=20261214b"></script>
+<script src="app.js?v=20261214b"></script>
 </body>
 </html>

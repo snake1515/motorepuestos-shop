@@ -60,7 +60,7 @@ function openLogin(texto){
   document.getElementById('authMsg').innerHTML = `<div class="msg warn">${esc(texto || 'Ingresa o crea tu cuenta para ver los precios y hacer pedidos.')}</div>`;
 }
 function isAdmin(){ return !!(state.profile && state.profile.is_admin); }
-// Mostrador: solo consulta, ve el precio de catálogo + 30 % (lo calcula la base de datos)
+// Mostrador: solo consulta, ve el precio de catálogo ÷ 0,7 (lo calcula la base de datos)
 function isMostrador(){ return !!(state.profile && state.profile.rol === 'mostrador' && !state.profile.is_admin); }
 function storeName(){ return state.settings.store_name || 'JK2M Repuestos'; }
 function storeOpen(){ return state.settings.tienda_abierta !== false; }
@@ -2237,7 +2237,7 @@ async function crearVendedorUI(){
   let res; try{ res = await sb.rpc('crear_vendedor', { p_cedula: ced, p_nombre: nom, p_clave: cl, p_admin: adm, p_tipo: tipo }); }catch(e){ res = { error: e }; }
   btn.disabled = false;
   if(res.error){ msg.innerHTML = `<div class="msg err">${esc(friendlyError(res.error))}</div>`; return; }
-  msg.innerHTML = `<div class="msg ok">Listo. ${esc(nom)} entra con ${mos ? 'el usuario' : 'la cédula'} <b>${esc(ced)}</b> y la clave que escribiste${adm ? ', con <b>acceso total de administrador</b>' : mos ? '. Solo consulta, con precios de catálogo + 30 %' : ''}.</div>`;
+  msg.innerHTML = `<div class="msg ok">Listo. ${esc(nom)} entra con ${mos ? 'el usuario' : 'la cédula'} <b>${esc(ced)}</b> y la clave que escribiste${adm ? ', con <b>acceso total de administrador</b>' : mos ? '. Solo consulta, con precio de catálogo ÷ 0,7 (con 30 % de descuento vuelve al de catálogo)' : ''}.</div>`;
   document.getElementById('vaTipo').value = 'vendedor'; vaTipoChange();
   ['vaCed', 'vaNom', 'vaClave'].forEach(id => { document.getElementById(id).value = ''; });
   loadVendedores();
@@ -2508,6 +2508,7 @@ function openRotulo(id){
   document.getElementById('rotFact').value = o.factura_num || '';
   document.getElementById('rotPaq').value = o.paquetes || 1;
   document.getElementById('rotObs').value = o.obs_envio || '';
+  document.getElementById('rotFmt').value = lsGet(ROT_FMT_KEY, 'carta4') === 'media2' ? 'media2' : 'carta4';
   document.getElementById('rotMsg').innerHTML = '';
   openModal('rotModal');
   rotPreview();
@@ -2515,7 +2516,7 @@ function openRotulo(id){
 function rotDatos(){
   const o = state.orders.find(x => x.id === rotOrder) || {};
   const g = id => document.getElementById(id).value.trim();
-  return { o, trans: g('rotTrans').toUpperCase(), fact: g('rotFact').toUpperCase(), paq: Math.min(50, Math.max(1, parseInt(g('rotPaq'), 10) || 1)), obs: g('rotObs').toUpperCase() };
+  return { o, trans: g('rotTrans').toUpperCase(), fact: g('rotFact').toUpperCase(), paq: Math.min(50, Math.max(1, parseInt(g('rotPaq'), 10) || 1)), obs: g('rotObs').toUpperCase(), fmt: rotFmt() };
 }
 function rotuloHtml(d, n){
   const o = d.o, e = state.settings.envia || {}, U = t => esc(String(t || '').toUpperCase());
@@ -2537,25 +2538,45 @@ function rotuloHtml(d, n){
     <div class="rt-foot">${U(storeName())} &nbsp;|&nbsp; TIGER MOTORCYCLE</div>
   </div>`;
 }
-const ROT_CSS = `@page{size:letter;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
-  .rt{width:190mm;border:2px solid #111;margin:0 auto 5mm;page-break-inside:avoid;break-inside:avoid}.rt:nth-of-type(2n){page-break-after:always;break-after:page}
-  .rt-logos{display:flex;justify-content:space-around;align-items:center;padding:4px 10px;height:22mm}.rt-logos img{max-height:19mm;max-width:75mm;object-fit:contain}
-  .rt-band{display:flex;justify-content:space-between;align-items:stretch;background:#111;color:#fff;font-weight:700;font-size:14px}
-  .rt-band>span{padding:6px 10px;display:flex;align-items:center}.rt-band .f{background:#fff;color:#111;gap:24px;border:1px solid #111}
-  table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #111;padding:5px 8px;vertical-align:middle}
-  th{width:36mm;background:#e9ebee;text-align:center;font-size:12px}td{text-align:center;font-weight:600}
-  tr.paq th{background:#C8F000;font-size:15px}tr.paq td.big{font-size:34px;font-weight:800;text-align:right;padding-right:16mm}
-  td.dest{font-size:28px;font-weight:800;letter-spacing:.02em}td.env{font-size:11px;line-height:1.35}
-  td.split{padding:0}td.split div{display:flex;justify-content:space-between;align-items:stretch}td.split span{flex:1;padding:5px 8px}td.split b{background:#e9ebee;padding:5px 10px;font-size:12px;border-left:1px solid #111;border-right:1px solid #111;display:flex;align-items:center}
-  .rt-foot{background:#111;color:#fff;text-align:center;font-weight:700;padding:5px;font-size:13px;letter-spacing:.04em}`;
+// Formatos de impresión: 4 guías por hoja carta (2 × 2) o 2 por media carta
+const ROT_FMT_KEY = 'jk2m_rotulo_formato';
+const ROT_BASE = `*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
+  .hoja{display:grid;page-break-after:always;break-after:page}.hoja:last-child{page-break-after:auto;break-after:auto}
+  .rt{border:1.6px solid #111;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid}
+  .rt-logos{display:flex;justify-content:space-around;align-items:center;padding:2px 6px;flex:0 0 auto}.rt-logos img{object-fit:contain}
+  .rt-band{display:flex;justify-content:space-between;align-items:stretch;background:#111;color:#fff;font-weight:700}
+  .rt-band>span{padding:3px 6px;display:flex;align-items:center}.rt-band .f{background:#fff;color:#111;gap:10px;border:1px solid #111}
+  table{width:100%;border-collapse:collapse;flex:1 1 auto}th,td{border:1px solid #111;padding:2px 5px;vertical-align:middle}
+  th{background:#e9ebee;text-align:center;font-weight:700}td{text-align:center;font-weight:600}
+  tr.paq th{background:#C8F000}tr.paq td.big{font-weight:800;text-align:right}
+  td.dest{font-weight:800;line-height:1.1}td.env{line-height:1.3}
+  td.split{padding:0}td.split div{display:flex;justify-content:space-between;align-items:stretch;height:100%}td.split span{flex:1;padding:2px 5px;display:flex;align-items:center;justify-content:center}td.split b{background:#e9ebee;padding:2px 6px;border-left:1px solid #111;border-right:1px solid #111;display:flex;align-items:center}
+  .rt-foot{background:#111;color:#fff;text-align:center;font-weight:700;padding:3px;letter-spacing:.04em;flex:0 0 auto}`;
+const ROT_FMT = {
+  carta4: { porHoja: 4, txt: 'Hoja carta · 4 guías', css: `@page{size:letter;margin:6mm}
+    .hoja{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4mm;height:266mm}
+    .rt-logos{height:15mm}.rt-logos img{max-height:13mm;max-width:40mm}.rt-band{font-size:10px}
+    table{font-size:10px}th{width:24mm;font-size:8.5px}tr.paq th{font-size:11px}tr.paq td.big{font-size:22px;padding-right:6mm}
+    td.dest{font-size:16px}td.env{font-size:7.5px}td.split b{font-size:8.5px}.rt-foot{font-size:9px}` },
+  media2: { porHoja: 2, txt: 'Media carta · 2 guías', css: `@page{size:5.5in 8.5in;margin:6mm}
+    .hoja{grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:4mm;height:203mm}
+    .rt-logos{height:15mm}.rt-logos img{max-height:13mm;max-width:48mm}.rt-band{font-size:10.5px}
+    table{font-size:10.5px}th{width:28mm;font-size:9px}tr.paq th{font-size:12px}tr.paq td.big{font-size:22px;padding-right:8mm}
+    td.dest{font-size:18px}td.env{font-size:8px}td.split b{font-size:9px}.rt-foot{font-size:9.5px}` },
+};
+function rotFmt(){ const f = (document.getElementById('rotFmt') || {}).value || lsGet(ROT_FMT_KEY, 'carta4'); return ROT_FMT[f] ? f : 'carta4'; }
 function rotuloDoc(d, solo){
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rótulo pedido ${d.o.id}</title><base href="${location.href.replace(/[#?].*$/, '')}"><style>${ROT_CSS}</style></head><body>${Array.from({ length: solo ? 1 : d.paq }, (_, k) => rotuloHtml(d, k + 1)).join('')}</body></html>`;
+  const f = ROT_FMT[d.fmt] || ROT_FMT.carta4, etiquetas = Array.from({ length: d.paq }, (_, k) => rotuloHtml(d, k + 1));
+  const hojas = [];
+  for(let k = 0; k < etiquetas.length; k += f.porHoja) hojas.push(`<div class="hoja">${etiquetas.slice(k, k + f.porHoja).join('')}</div>`);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rótulo pedido ${d.o.id}</title><base href="${location.href.replace(/[#?].*$/, '')}"><style>${ROT_BASE}${f.css}</style></head><body>${solo ? hojas[0] : hojas.join('')}</body></html>`;
 }
 function rotPreview(){
   const d = rotDatos(), fr = document.getElementById('rotPreview');
-  const ANCHO = 760, w = fr.clientWidth || ANCHO, z = Math.min(1, Math.max(.35, (w - 2) / ANCHO));
-  fr.onload = () => { try{ fr.style.height = Math.ceil(fr.contentDocument.documentElement.getBoundingClientRect().height + 4) + 'px'; }catch(e){} };
-  fr.srcdoc = rotuloDoc(d, true).replace('</style>', `body{padding:6px;background:#fff}html{zoom:${z.toFixed(3)}}.rt{margin:0}</style>`);
+  lsSet(ROT_FMT_KEY, d.fmt);
+  const anchoMm = d.fmt === 'media2' ? 128 : 204, ANCHO = anchoMm * 3.78, w = fr.clientWidth || ANCHO, z = Math.min(1.2, Math.max(.3, (w - 16) / ANCHO));
+  fr.onload = () => { try{ fr.style.height = Math.ceil(fr.contentDocument.documentElement.getBoundingClientRect().height * (CSS.supports('zoom', '1') ? 1 : z) + 6) + 'px'; }catch(e){} };
+  fr.srcdoc = rotuloDoc(d, true).replace('</style>', `body{padding:6px;background:#fff}html{zoom:${z.toFixed(3)}}.hoja{width:${anchoMm}mm;margin:0 auto}</style>`);
 }
 async function imprimirRotulo(){
   const d = rotDatos(), msg = document.getElementById('rotMsg');
