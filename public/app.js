@@ -2086,7 +2086,8 @@ const TOT_CSS = {
     .tt{margin:12px 0 0 auto;width:300px;font-size:14px}.tt div{display:flex;justify-content:space-between;padding:4px 0}.tt .big{border-top:2px solid #14181D;margin-top:4px;padding-top:8px;font-size:18px}
     .pp{background:#F3FFE0;border:1px solid #84D900;border-radius:6px;padding:8px 10px;font-size:13px;margin-top:14px}.nt{font-size:13px}
     .nv{margin-top:14px;border:1px solid #F0A020;border-radius:6px;padding:8px 10px;background:#FFF8EA}.nv h3{margin:0 0 6px;font-size:13px;color:#A15C00;text-transform:uppercase;letter-spacing:.04em}.nv th{background:#A15C00}.nv td{background:#fff!important}.nv p{margin:6px 0 0;font-size:12px}.ft{text-align:center;color:#777;font-size:11px;margin-top:20px}`,
-  tirilla: `@page{size:80mm auto;margin:3mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;width:74mm;font-size:11px}
+  tirilla: `@page{size:80mm auto;margin:0}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0 auto;width:64mm;max-width:100%;padding:3mm 0;font-size:11px;overflow-wrap:anywhere}
+    .ln span:last-child{white-space:nowrap;text-align:right}
     .tk img{display:block;margin:0 auto 4px;height:34px;filter:grayscale(1) brightness(0)}.tk h1{text-align:center;font-size:14px;margin:0 0 2px}.tk p{margin:2px 0}.c{text-align:center}
     hr{border:0;border-top:1px dashed #000;margin:6px 0}.it{margin:0 0 5px}.it b{display:block;font-size:11px}.it small{font-family:monospace;font-size:10px}
     .ln{display:flex;justify-content:space-between;gap:6px}.tot{font-size:14px;font-weight:700;margin-top:3px}.mut{color:#333;font-size:10px}.pp{font-size:10px;border:1px solid #000;padding:4px;text-align:center}`,
