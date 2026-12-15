@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215a">
+<link rel="stylesheet" href="styles.css?v=20261215b">
 </head>
 <body>
 <!-- Pantalla de carga: se ve mientras llega el catálogo; app.js la quita al terminar -->
@@ -233,6 +233,7 @@
     <button class="btn-outline" onclick="shareTot()">Imagen para compartir</button>
     <a class="btn btn-wa" id="totWa" target="_blank" rel="noopener" style="display:none">Enviar al cliente por WhatsApp</a>
   </div>
+  <label class="check" id="totPPBox" style="margin:2px 0 10px"><input type="checkbox" id="totPP" onchange="ppCambiar(this.checked)"> <span id="totPPTxt">Mostrar aviso de pronto pago para este cliente</span></label>
   <iframe id="totPreview" class="tot-prev" title="Vista previa del totalizador"></iframe>
 </div></div>
 
@@ -349,7 +350,7 @@
   <button class="btn" style="width:100%" onclick="saveProduct()" id="pSaveBtn">Guardar producto</button>
 </div></div>
 
-<script src="config.js?v=20261215a"></script>
-<script src="app.js?v=20261215a"></script>
+<script src="config.js?v=20261215b"></script>
+<script src="app.js?v=20261215b"></script>
 </body>
 </html>

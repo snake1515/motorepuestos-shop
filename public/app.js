@@ -2031,9 +2031,20 @@ async function confirmVendOrder(){
 
 // ── Totalizador: carta, tirilla e imagen ──
 let lastTot = null;
+// Aviso de pronto pago: se puede quitar por cliente con el chulito del totalizador (se recuerda por cédula/NIT)
+const PP_NO_KEY = 'jk2m_pronto_pago_no';
+function ppClave(o){ const n = String(o.nit_cc || o.nit || '').replace(/\D/g, ''); return n || ('pedido-' + o.id); }
+function ppActivo(o){ const l = lsGet(PP_NO_KEY, []); return !(Array.isArray(l) && l.includes(ppClave(o))); }
+function ppCambiar(on){
+  if(!lastTot) return;
+  const k = ppClave(lastTot), l = (lsGet(PP_NO_KEY, []) || []).filter(x => x !== k);
+  if(!on) l.push(k);
+  lsSet(PP_NO_KEY, l.slice(-500));
+  openTotalizador(lastTot);
+}
 function totDue(o){
   const dias = Number(state.settings.pronto_pago_dias) || 0, pct = Number(state.settings.pronto_pago_pct) || 0;
-  if(!dias || !pct) return null;
+  if(!dias || !pct || !ppActivo(o)) return null;
   const d = new Date(o.created_at || Date.now()); d.setDate(d.getDate() + dias);
   return { pct, dias, fecha: d.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) };
 }
@@ -2102,6 +2113,10 @@ function openTotalizador(o){
   const fr = document.getElementById('totPreview');
   const wa = o.whatsapp ? waLink(o.whatsapp, totWaText(o)) : '';
   const a = document.getElementById('totWa'); a.style.display = wa ? '' : 'none'; if(wa) a.href = wa;
+  const hayPP = Number(state.settings.pronto_pago_dias) && Number(state.settings.pronto_pago_pct);
+  document.getElementById('totPPBox').style.display = hayPP ? '' : 'none';
+  document.getElementById('totPP').checked = ppActivo(o);
+  document.getElementById('totPPTxt').textContent = `Mostrar aviso de pronto pago (${Number(state.settings.pronto_pago_pct) || 0}% si paga en ${Number(state.settings.pronto_pago_dias) || 0} días) para este cliente`;
   openModal('totModal');
   // En el celular la hoja carta se ve completa pero reducida, igual que impresa
   const ANCHO = 760, w = fr.clientWidth || ANCHO, z = w < 700 ? Math.max(.35, (w - 2) / ANCHO) : 1;
