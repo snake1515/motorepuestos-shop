@@ -2551,7 +2551,7 @@ function rotuloHtml(d, n){
       <tr><th>DOCUMENTO SOPORTE</th><td class="split"><div><span>FACTURA</span><b>NÚMERO</b><span>${U(d.fact) || '&nbsp;'}</span></div></td></tr>
       <tr><th>OBSERVACIONES</th><td>${U(d.obs) || '&nbsp;'}</td></tr>
     </table>
-    <div class="rt-foot">${U(storeName())} &nbsp;|&nbsp; TIGER MOTORCYCLE</div>
+    <div class="rt-foot">JK2M REPUESTOS &nbsp;|&nbsp; TIGER MOTORCYCLE</div>
   </div>`;
 }
 // Formatos de impresión: 4 guías por hoja carta (2 × 2) o 2 por media carta
