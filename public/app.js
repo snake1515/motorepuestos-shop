@@ -622,7 +622,11 @@ const SIGUIENTE = {
   pendiente: ['facturado', 'Facturar (descuenta inventario)'], facturado: ['alistamiento', 'Pasar a alistamiento'],
   alistamiento: ['empacado', 'Empacado – listo para despacho'], empacado: ['despachado', 'Despachar'], despachado: ['entregado', 'Marcar entregado'],
 };
-const MOTIVOS = { agotado: 'Agotado', existencias: 'Error en existencias', cliente: 'Cliente no lo quiso' };
+const MOTIVOS = { agotado: 'Agotado', existencias: 'Error en existencias', cliente: 'Cliente no lo quiso', cambio: 'Cambio de referencia' };
+// Líneas que entraron como reemplazo de otra (novedad «Cambio de referencia»)
+function reemplazoDe(o, i){ const r = i.reemplaza_item ? (o.order_items || []).find(x => x.id === i.reemplaza_item) : null; return r ? r.name : (i.reemplaza || ''); }
+function reemplazosDe(o, i){ return (o.order_items || []).filter(x => x.reemplaza_item === i.id); }
+function totalReemplazos(o){ return (o.order_items || []).filter(x => x.reemplaza_item).reduce((s, x) => s + x.qty * Number(x.price), 0); }
 function fechaCorta(d){ return d ? new Date(d).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''; }
 function fechasPedido(o){ return { pendiente: o.created_at, facturado: o.facturado_at, alistamiento: o.alistamiento_at, empacado: o.empacado_at, despachado: o.despachado_at, entregado: o.delivered_at }; }
 function pasosHtml(o, fechas){
@@ -658,8 +662,8 @@ function orderCardHtml(o){
     <div class="ometa"><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? ' · Pago: ' + esc(o.medio_pago) : ''}${o.transportadora ? ' · Transportadora: <b>' + esc(o.transportadora) + '</b>' : ''}${o.factura_num ? ' · Factura ' + esc(o.factura_num) : ''}</div>
     ${o.nota ? `<div class="ometa">Nota: ${esc(o.nota)}</div>` : ''}
     ${o.vendedor_nombre ? `<div class="ometa">Vendedor: <b>${esc(o.vendedor_nombre)}</b> · ${plazoTexto(o.plazo_dias)}${Number(o.descuento) ? ` · Precio de catálogo ${fmt(o.subtotal_catalogo)} · Descuento −${fmt(o.descuento)}` : ''}</div>` : ''}
-    <ul class="olines">${items.map(i => `<li class="${Number(i.novedad_qty) ? 'nov' : ''}"><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}${Number(i.desc_pct) ? ` <em class="odsc">−${Number(i.desc_pct)}%</em>` : ''} ${novedadTag(i)}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
-    ${nov ? `<div class="nov-tot"><span>Total del pedido ${fmt(o.total)}</span><span>No despachado −${fmt(o.total_novedad)}</span><b>Total despachado ${fmt(Number(o.total) - Number(o.total_novedad))}</b></div>` : ''}
+    <ul class="olines">${items.map(i => `<li class="${Number(i.novedad_qty) ? 'nov' : ''}"><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''}${Number(i.desc_pct) ? ` <em class="odsc">−${Number(i.desc_pct)}%</em>` : ''} ${novedadTag(i)}${i.reemplaza_item ? ` <span class="rep-tag">↺ Reemplaza a ${esc(reemplazoDe(o, i))}</span>` : ''}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
+    ${nov ? `<div class="nov-tot"><span>Pedido original ${fmt(Number(o.total) - totalReemplazos(o))}</span><span>No despachado −${fmt(o.total_novedad)}</span>${totalReemplazos(o) ? `<span>Cambios de referencia +${fmt(totalReemplazos(o))}</span>` : ''}<b>Total despachado ${fmt(Number(o.total) - Number(o.total_novedad))}</b></div>` : ''}
     ${hist.length ? `<details class="ohist"><summary>Historial (${hist.length})</summary><ul>${hist.slice().reverse().map(h => `<li><span>${esc(fechaCorta(h.at))}</span> <b>${esc(h.e === 'novedad' ? 'Novedad' : estadoTxt(o, h.e))}</b>${h.txt ? ' · ' + esc(h.txt) : ''}${h.por ? ` <em>· ${esc(h.por)}</em>` : ''}</li>`).join('')}</ul></details>` : ''}
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
       <b class="ototal">${nov ? 'Despachado ' + fmt(Number(o.total) - Number(o.total_novedad)) : 'Total ' + fmt(o.total)}</b>${o.vendedor_nombre ? `<button class="btn-outline btn-sm" onclick='openTotalizador(orderToTot(${o.id}))'>Totalizador</button>` : ''}${isAdmin() && o.status !== 'cancelado' ? `<button class="btn-outline btn-sm" onclick="openCambiarVendedor(${o.id})">${o.vendedor_nombre ? 'Cambiar vendedor' : 'Asignar vendedor'}</button>` : ''}
@@ -675,17 +679,18 @@ function orderToTotBase(o){
   return { id: o.id, created_at: o.created_at, name: o.customer_name, nit_cc: o.nit_cc, whatsapp: o.whatsapp, ciudad: o.ciudad,
     entrega: o.entrega, direccion: o.direccion, medio_pago: o.medio_pago, nota: o.nota, total: o.total, vendedor: o.vendedor_nombre, plazo_dias: o.plazo_dias,
     subtotal_catalogo: o.subtotal_catalogo, descuento: o.descuento,
-    items: (o.order_items || []).slice().sort((a, b) => a.id - b.id).map(i => ({ code: i.code, name: i.name, qty: i.qty, price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct })) };
+    items: (o.order_items || []).slice().sort((a, b) => a.id - b.id).map(i => ({ code: i.code, name: i.name, qty: i.qty, price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct, reemplaza: reemplazoDe(o, i) })) };
 }
 // Con novedades el totalizador muestra lo que realmente se despachó y aparte lo que no salió
 function orderToTotNov(t, o){
   const its = (o.order_items || []).slice().sort((a, b) => a.id - b.id);
   if(!its.some(i => Number(i.novedad_qty))) return t;
-  t.novedades = its.filter(i => Number(i.novedad_qty)).map(i => ({ code: i.code, name: i.name, qty: Number(i.novedad_qty), motivo: MOTIVOS[i.novedad_motivo] || '', nota: i.novedad_nota, sub: Number(i.novedad_qty) * Number(i.price) }));
-  t.items = its.map(i => ({ code: i.code, name: i.name, qty: i.qty - Number(i.novedad_qty), price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct })).filter(i => i.qty > 0);
+  t.novedades = its.filter(i => Number(i.novedad_qty)).map(i => ({ code: i.code, name: i.name, qty: Number(i.novedad_qty), motivo: MOTIVOS[i.novedad_motivo] || '', nota: i.novedad_nota, sub: Number(i.novedad_qty) * Number(i.price),
+    cambio: reemplazosDe(o, i).map(r => r.qty + ' × ' + r.name).join(', ') }));
+  t.items = its.map(i => ({ code: i.code, name: i.name, qty: i.qty - Number(i.novedad_qty), price: i.price, precio_catalogo: i.precio_catalogo, desc_pct: i.desc_pct, reemplaza: reemplazoDe(o, i) })).filter(i => i.qty > 0);
   t.total = t.items.reduce((s, i) => s + i.qty * Number(i.price), 0);
   t.subtotal_catalogo = t.items.reduce((s, i) => s + i.qty * Number(i.precio_catalogo != null ? i.precio_catalogo : i.price), 0);
-  t.descuento = t.subtotal_catalogo - t.total; t.total_pedido = Number(o.total);
+  t.descuento = t.subtotal_catalogo - t.total; t.total_pedido = Number(o.total) - totalReemplazos(o); t.total_cambios = totalReemplazos(o);
   return t;
 }
 async function changeOrderStatus(id, status){
@@ -1711,7 +1716,7 @@ async function openOrderStatus(token){
     <p class="note">${new Date(o.created_at).toLocaleString('es-CO')} · ${esc(o.name || '')}</p>
     ${steps}
     ${o.status === 'pendiente' ? `<p class="note">Apartamos tus productos hasta el ${new Date(o.vence).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}. Te escribimos por WhatsApp para confirmar.</p>` : ''}
-    <ul class="olines">${(o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''} ${novedadTag(i)}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
+    <ul class="olines">${(o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.code ? ` <em>${esc(i.code)}</em>` : ''} ${novedadTag(i)}${i.reemplaza ? ` <span class="rep-tag">↺ Reemplaza a ${esc(i.reemplaza)}</span>` : ''}</span><span>${fmt(i.qty * i.price)}</span></li>`).join('')}</ul>
     ${nov ? `<div class="nov-tot"><span>Total del pedido ${fmt(o.total)}</span><span>No despachado −${fmt(o.total_novedad)}</span></div><div class="total-row"><b>Total despachado</b><b>${fmt(Number(o.total) - Number(o.total_novedad))}</b></div>` : `<div class="total-row"><b>Total</b><b>${fmt(o.total)}</b></div>`}
     <div class="ometa"><b>Entrega:</b> ${esc(entregaTexto(o))}${o.medio_pago ? ` · <b>Pago:</b> ${esc(o.medio_pago)}` : ''}${o.transportadora && ['despachado', 'entregado'].includes(o.status) ? ` · <b>Transportadora:</b> ${esc(o.transportadora)}` : ''}</div>
     ${o.status === 'pendiente' ? payBoxHtml() : ''}
@@ -2051,7 +2056,7 @@ function totDue(o){
 function totRows(o){
   return (o.items || []).map(i => {
     const pc = Number(i.precio_catalogo != null ? i.precio_catalogo : i.price), d = Number(i.desc_pct) || 0;
-    return { code: i.code || '', name: i.name, qty: i.qty, pc, d, net: Number(i.price), sub: Number(i.price) * i.qty };
+    return { code: i.code || '', name: i.name, qty: i.qty, pc, d, net: Number(i.price), sub: Number(i.price) * i.qty, rep: i.reemplaza || '' };
   });
 }
 function totDoc(o, fmtType){
@@ -2066,12 +2071,12 @@ function totDoc(o, fmtType){
       <p class="c">Pedido #${o.id} · ${esc(fecha)}</p>${o.vendedor ? `<p class="c vd"><b>Vendedor: ${esc(o.vendedor)}</b></p>` : ''}
       <p class="c"><b>${esc(plazoTexto(o.plazo_dias))}</b>${plazoVence(o) ? ' · vence ' + esc(plazoVence(o)) : ''}</p>
       <hr><p>${cli.map(esc).join('<br>')}</p><hr>
-      ${rows.map(r => `<div class="it"><b>${esc(r.name)}</b>${r.code ? `<small>${esc(r.code)}</small>` : ''}
+      ${rows.map(r => `<div class="it"><b>${esc(r.name)}</b>${r.code ? `<small>${esc(r.code)}</small>` : ''}${r.rep ? `<div class="mut">Reemplaza a ${esc(r.rep)}</div>` : ''}
         <div class="ln"><span>${r.qty} × ${fmt(r.pc)}${r.d ? ` −${r.d}%` : ''}</span><span>${fmt(r.sub)}</span></div>${r.d ? `<div class="ln mut"><span>Precio con desc.</span><span>${fmt(r.net)} c/u</span></div>` : ''}</div>`).join('')}
       <hr><div class="ln"><span>Precio de catálogo</span><span>${fmt(cat)}</span></div>
       <div class="ln"><span>Descuento</span><span>${dsc ? '−' + fmt(dsc) : fmt(0)}</span></div>
       <div class="ln tot"><span>TOTAL</span><span>${fmt(o.total)}</span></div>
-      ${novs.length ? `<hr><p class="c"><b>NOVEDADES – NO DESPACHADO</b></p>${novs.map(n => `<div class="it"><b>${esc(n.name)}</b><div class="ln"><span>${n.qty} und · ${esc(n.motivo)}</span><span>${fmt(n.sub)}</span></div>${n.nota ? `<div class="mut">${esc(n.nota)}</div>` : ''}</div>`).join('')}<div class="ln mut"><span>Pedido original</span><span>${fmt(o.total_pedido)}</span></div>` : ''}
+      ${novs.length ? `<hr><p class="c"><b>NOVEDADES – NO DESPACHADO</b></p>${novs.map(n => `<div class="it"><b>${esc(n.name)}</b><div class="ln"><span>${n.qty} und · ${esc(n.motivo)}</span><span>${fmt(n.sub)}</span></div>${n.cambio ? `<div class="mut">Cambiada por ${esc(n.cambio)}</div>` : ''}${n.nota ? `<div class="mut">${esc(n.nota)}</div>` : ''}</div>`).join('')}<div class="ln mut"><span>Pedido original</span><span>${fmt(o.total_pedido)}</span></div>${o.total_cambios ? `<div class="ln mut"><span>Cambios de referencia</span><span>+${fmt(o.total_cambios)}</span></div>` : ''}` : ''}
       <hr>${pie}<p class="c mut">${esc(entregaTexto(o))}${o.medio_pago ? ' · ' + esc(o.medio_pago) : ''}</p>${o.nota ? `<p class="mut">Nota: ${esc(o.nota)}</p>` : ''}</div>`;
   }
   return `<div class="dc"><div class="hd"><img src="logo-jk2m.png" alt=""><div><h1>Pedido #${o.id}</h1><p>${esc(fecha)}</p></div></div>
@@ -2080,10 +2085,10 @@ function totDoc(o, fmtType){
       <div><small>Forma de pago</small><b>${esc(plazoTexto(o.plazo_dias))}</b>${plazoVence(o) ? `<span>Vence el ${esc(plazoVence(o))}</span>` : ''}</div>
       <div><small>Entrega</small><b>${esc(entregaTexto(o))}</b>${o.medio_pago ? `<span>Pago: ${esc(o.medio_pago)}</span>` : ''}</div></div>
     <table><thead><tr><th>Código</th><th>Producto</th><th class="n">Cant.</th><th class="n">Precio catálogo</th><th class="n">Desc.</th><th class="n">Precio con desc.</th><th class="n">Subtotal</th></tr></thead>
-    <tbody>${rows.map(r => `<tr><td class="cd">${esc(r.code)}</td><td>${esc(r.name)}</td><td class="n">${r.qty}</td><td class="n">${fmt(r.pc)}</td><td class="n">${r.d ? r.d + '%' : '—'}</td><td class="n">${fmt(r.net)}</td><td class="n b">${fmt(r.sub)}</td></tr>`).join('')}</tbody></table>
+    <tbody>${rows.map(r => `<tr><td class="cd">${esc(r.code)}</td><td>${esc(r.name)}${r.rep ? `<br><small>Reemplaza a ${esc(r.rep)}</small>` : ''}</td><td class="n">${r.qty}</td><td class="n">${fmt(r.pc)}</td><td class="n">${r.d ? r.d + '%' : '—'}</td><td class="n">${fmt(r.net)}</td><td class="n b">${fmt(r.sub)}</td></tr>`).join('')}</tbody></table>
     ${novs.length ? `<div class="nv"><h3>Novedades – no despachado</h3><table><thead><tr><th>Código</th><th>Producto</th><th class="n">Cant.</th><th>Motivo</th><th class="n">Valor</th></tr></thead>
-      <tbody>${novs.map(n => `<tr><td class="cd">${esc(n.code || '')}</td><td>${esc(n.name)}${n.nota ? `<br><small>${esc(n.nota)}</small>` : ''}</td><td class="n">${n.qty}</td><td>${esc(n.motivo)}</td><td class="n">${fmt(n.sub)}</td></tr>`).join('')}</tbody></table>
-      <p>Pedido original ${fmt(o.total_pedido)} · No despachado −${fmt(novs.reduce((a, n) => a + n.sub, 0))} · <b>Despachado ${fmt(o.total)}</b></p></div>` : ''}
+      <tbody>${novs.map(n => `<tr><td class="cd">${esc(n.code || '')}</td><td>${esc(n.name)}${n.cambio ? `<br><small>Cambiada por ${esc(n.cambio)}</small>` : ''}${n.nota ? `<br><small>${esc(n.nota)}</small>` : ''}</td><td class="n">${n.qty}</td><td>${esc(n.motivo)}</td><td class="n">${fmt(n.sub)}</td></tr>`).join('')}</tbody></table>
+      <p>Pedido original ${fmt(o.total_pedido)} · No despachado −${fmt(novs.reduce((a, n) => a + n.sub, 0))}${o.total_cambios ? ` · Cambios de referencia +${fmt(o.total_cambios)}` : ''} · <b>Despachado ${fmt(o.total)}</b></p></div>` : ''}
     <div class="tt"><div><span>Total a precio de catálogo</span><b>${fmt(cat)}</b></div><div><span>Descuento</span><b>${dsc ? '−' + fmt(dsc) : fmt(0)}</b></div><div class="big"><span>Total a pagar</span><b>${fmt(o.total)}</b></div></div>
     ${pie}${o.nota ? `<p class="nt">Nota: ${esc(o.nota)}</p>` : ''}<p class="ft">${esc(storeName())} · Gracias por su compra</p></div>`;
 }
@@ -2129,7 +2134,7 @@ function totWaText(o){
   rows.forEach(r => l.push(`${r.qty} × ${r.name}${r.code ? ' (' + r.code + ')' : ''}`, r.d ? `   ${fmt(r.pc)} −${r.d}% = ${fmt(r.net)} c/u → ${fmt(r.sub)}` : `   ${fmt(r.pc)} c/u → ${fmt(r.sub)}`));
   const cat = o.subtotal_catalogo != null ? Number(o.subtotal_catalogo) : rows.reduce((s, r) => s + r.pc * r.qty, 0);
   l.push('', `Precio de catálogo: ${fmt(cat)}`, `Descuento: ${fmt(cat - Number(o.total))}`, `*Total a pagar: ${fmt(o.total)}*`);
-  if(o.novedades && o.novedades.length){ l.push('', '*Novedades – no despachado:*'); o.novedades.forEach(n => l.push(`${n.qty} × ${n.name} (${n.motivo})`)); l.push(`Pedido original: ${fmt(o.total_pedido)}`); }
+  if(o.novedades && o.novedades.length){ l.push('', '*Novedades – no despachado:*'); o.novedades.forEach(n => l.push(`${n.qty} × ${n.name} (${n.motivo})${n.cambio ? ' → cambiada por ' + n.cambio : ''}`)); l.push(`Pedido original: ${fmt(o.total_pedido)}`); if(o.total_cambios) l.push(`Cambios de referencia: +${fmt(o.total_cambios)}`); }
   if(due) l.push('', `${due.pct}% adicional si paga antes del ${due.fecha}.`);
   l.push('', `Forma de pago: ${plazoTexto(o.plazo_dias)}${plazoVence(o) ? ' (vence el ' + plazoVence(o) + ')' : ''}`);
   if(o.vendedor) l.push(`Vendedor: ${o.vendedor}`);
@@ -2469,40 +2474,79 @@ function fitText(ctx, t, maxW){
 // ───────────────────────────── Novedades del pedido ────────────────────
 // Lo que no salió y por qué: agotado, error en existencias o cliente no lo quiso
 let novOrder = null;
-function openNovedad(id){
+async function openNovedad(id){
   const o = state.orders.find(x => x.id === id); if(!o) return;
   novOrder = id;
-  const items = (o.order_items || []).slice().sort((a, b) => a.id - b.id);
+  if(!state.adminLoaded) await loadAdminProducts();
+  const all = (o.order_items || []).slice().sort((a, b) => a.id - b.id);
+  const items = all.filter(i => !i.reemplaza_item);
   document.getElementById('novTitle').textContent = `Novedades del pedido #${id}`;
   document.getElementById('novMsg').innerHTML = '';
-  document.getElementById('novList').innerHTML = items.map(i => `<div class="nov-row" data-id="${i.id}" data-qty="${i.qty}">
+  document.getElementById('novProds').innerHTML = state.adminProducts.map(p => `<option value="${esc(novProdTxt(p))}">`).join('');
+  document.getElementById('novList').innerHTML = items.map(i => {
+    const rep = reemplazosDe(o, i)[0], rp = rep ? state.adminProducts.find(p => p.id === rep.product_id) : null;
+    return `<div class="nov-row" data-id="${i.id}" data-qty="${i.qty}">
       <div class="nov-name"><b>${esc(i.name)}</b><small>${i.code ? esc(i.code) + ' · ' : ''}Pedidas: ${i.qty}</small></div>
       <div class="nov-fields">
         <label>No salieron<input type="number" min="0" max="${i.qty}" inputmode="numeric" class="nv-q" value="${Number(i.novedad_qty) || 0}" oninput="novFila(this)"></label>
-        <label>Motivo<select class="nv-m"><option value="">Elegir…</option>${Object.entries(MOTIVOS).map(([k, l]) => `<option value="${k}" ${i.novedad_motivo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="nv-nota-l">Nota (opcional)<input class="nv-n" maxlength="200" value="${esc(i.novedad_nota || '')}" placeholder="Ej: se ofreció otra referencia"></label>
-      </div></div>`).join('');
+        <label>Motivo<select class="nv-m" onchange="novFila(this)"><option value="">Elegir…</option>${Object.entries(MOTIVOS).map(([k, l]) => `<option value="${k}" ${i.novedad_motivo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="nv-rep" hidden>
+          <label>Se cambia por (código o nombre)<input class="nv-rp" list="novProds" autocomplete="off" value="${rep ? esc(rp ? novProdTxt(rp) : rep.name) : ''}" placeholder="Busque la referencia que sí sale" data-orig="${rep ? rep.product_id : ''}" data-oq="${rep ? rep.qty : ''}"></label>
+          <label>Cant.<input type="number" min="1" inputmode="numeric" class="nv-rq" value="${rep ? rep.qty : ''}"></label>
+        </div>
+        <label class="nv-nota-l">Nota (opcional)<input class="nv-n" maxlength="200" value="${esc(i.novedad_nota || '')}" placeholder="Ej: se cambió por TT, existencia agotada"></label>
+      </div></div>`;
+  }).join('');
   document.querySelectorAll('#novList .nv-q').forEach(novFila);
   openModal('novModal');
 }
-function novFila(inp){ const r = inp.closest('.nov-row'); r.classList.toggle('activa', Number(inp.value) > 0); }
+function novProdTxt(p){ return (p.code ? p.code + ' · ' : '') + p.name; }
+function novProdDe(txt){
+  const t = String(txt || '').trim().toUpperCase(); if(!t) return null;
+  return state.adminProducts.find(p => novProdTxt(p).toUpperCase() === t)
+    || state.adminProducts.find(p => p.code && p.code.toUpperCase() === t)
+    || state.adminProducts.find(p => p.name.toUpperCase() === t) || null;
+}
+function novFila(el){
+  const r = el.closest('.nov-row'), q = Number(r.querySelector('.nv-q').value) || 0, m = r.querySelector('.nv-m').value;
+  r.classList.toggle('activa', q > 0);
+  const rep = r.querySelector('.nv-rep'), cambio = q > 0 && m === 'cambio';
+  rep.hidden = !cambio;
+  const rq = r.querySelector('.nv-rq'); if(cambio && !rq.value) rq.value = q;
+}
 async function guardarNovedad(){
   const o = state.orders.find(x => x.id === novOrder); if(!o) return;
   const msg = document.getElementById('novMsg');
   const err = t => msg.innerHTML = `<div class="msg err">${esc(t)}</div>`;
-  const cambios = [];
+  const cambios = [], reps = [];
   for(const r of document.querySelectorAll('#novList .nov-row')){
     const it = o.order_items.find(i => i.id === Number(r.dataset.id));
     const q = parseInt(r.querySelector('.nv-q').value, 10) || 0, m = r.querySelector('.nv-m').value, n = r.querySelector('.nv-n').value.trim();
     if(q < 0 || q > Number(r.dataset.qty)) return err(`«${it.name}»: no pueden faltar más de ${r.dataset.qty}.`);
     if(q > 0 && !m) return err(`«${it.name}»: elija el motivo.`);
     if(q !== (Number(it.novedad_qty) || 0) || (q > 0 && (m !== (it.novedad_motivo || '') || n !== (it.novedad_nota || '')))) cambios.push({ id: it.id, q, m: q ? m : null, n: q ? n : null });
+    if(q > 0 && m === 'cambio'){
+      const inp = r.querySelector('.nv-rp'), txt = inp.value.trim(), rq = parseInt(r.querySelector('.nv-rq').value, 10) || 0;
+      const p = txt ? novProdDe(txt) : null;
+      if(txt && !p) return err(`«${it.name}»: no encuentro «${txt}». Elíjalo de la lista.`);
+      if(p && rq < 1) return err(`«${it.name}»: diga cuántas unidades del reemplazo salen.`);
+      if(p && p.id === it.product_id) return err(`«${it.name}»: el reemplazo debe ser otra referencia.`);
+      const pid = p ? p.id : null;
+      if(String(pid || '') !== String(inp.dataset.orig || '') || (pid && String(rq) !== String(inp.dataset.oq || ''))) reps.push({ id: it.id, p: pid, q: rq, name: it.name });
+    }
   }
-  if(!cambios.length){ closeModal('novModal'); return; }
+  if(!cambios.length && !reps.length){ closeModal('novModal'); return; }
   const btn = document.getElementById('novBtn'); btn.disabled = true;
   for(const c of cambios){
     let r; try{ r = await sb.rpc('set_order_novedad', { p_item: c.id, p_qty: c.q, p_motivo: c.m, p_nota: c.n }); }catch(e){ r = { error: e }; }
     if(r.error){ btn.disabled = false; return err(friendlyError(r.error)); }
+  }
+  for(const c of reps){
+    let r; try{ r = await sb.rpc('set_order_reemplazo', { p_item: c.id, p_product: c.p, p_qty: c.q }); }catch(e){ r = { error: e }; }
+    if(r.error){
+      btn.disabled = false; await loadOrders(false);
+      return err(/set_order_reemplazo|function|schema cache/i.test(r.error.message || '') ? 'Falta correr en Supabase el archivo migracion_cambio_referencia_v8h.sql.' : `«${c.name}»: ${friendlyError(r.error)}`);
+    }
   }
   btn.disabled = false;
   closeModal('novModal');

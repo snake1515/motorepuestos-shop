@@ -240,8 +240,9 @@
 <div class="modal-bg" id="novModal"><div class="modal" style="max-width:640px">
   <button class="close-x" onclick="closeModal('novModal')" aria-label="Cerrar">✕</button>
   <h2 id="novTitle">Novedades del pedido</h2>
-  <p class="note">Marque cuántas unidades <b>no salieron</b> y por qué. Agotado o error en existencias corrige el inventario; si el cliente no lo quiso, las unidades vuelven al inventario.</p>
+  <p class="note">Marque cuántas unidades <b>no salieron</b> y por qué. Agotado o error en existencias corrige el inventario; si el cliente no lo quiso, las unidades vuelven al inventario. Con <b>Cambio de referencia</b>, elija la referencia que sí sale y se agrega al mismo pedido.</p>
   <div id="novList"></div>
+  <datalist id="novProds"></datalist>
   <div id="novMsg"></div>
   <button class="btn" style="width:100%" id="novBtn" onclick="guardarNovedad()">Guardar novedades</button>
 </div></div>
