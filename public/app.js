@@ -2570,13 +2570,13 @@ const ROT_BASE = `*{box-sizing:border-box;-webkit-print-color-adjust:exact;print
   .rt-foot{background:#111;color:#fff;text-align:center;font-weight:700;padding:3px;letter-spacing:.04em;flex:0 0 auto}`;
 const ROT_FMT = {
   carta4: { porHoja: 4, txt: 'Hoja carta · 4 guías', css: `@page{size:letter;margin:6mm}
-    .hoja{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4mm;height:266mm}
+    .hoja{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4mm;height:256mm}
     .rt-logos{height:15mm}.rt-logos img{max-height:13mm;max-width:40mm}.rt-band{font-size:10px}
     table{font-size:10px}th{width:24mm;font-size:8.5px}tr.paq th{font-size:11px}tr.paq td.big{font-size:22px;padding-right:6mm}
     td.dest{font-size:16px}td.env{font-size:7.5px}td.split b{font-size:8.5px}.rt-foot{font-size:9px}` },
-  media2: { porHoja: 2, txt: 'Media carta · 2 guías', css: `@page{size:5.5in 8.5in;margin:6mm}
-    .hoja{grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:4mm;height:203mm}
-    .rt-logos{height:15mm}.rt-logos img{max-height:13mm;max-width:48mm}.rt-band{font-size:10.5px}
+  media2: { porHoja: 2, txt: 'Media carta · 2 guías', css: `@page{size:5.5in 8.5in;margin:7mm 6mm}
+    .hoja{grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:3mm;height:186mm}
+    .rt-logos{height:11mm}.rt-logos img{max-height:9.5mm;max-width:40mm}.rt-band{font-size:10px}.rt-band>span{padding:2px 6px}
     table{font-size:10.5px}th{width:28mm;font-size:9px}tr.paq th{font-size:12px}tr.paq td.big{font-size:22px;padding-right:8mm}
     td.dest{font-size:18px}td.env{font-size:8px}td.split b{font-size:9px}.rt-foot{font-size:9.5px}` },
 };
